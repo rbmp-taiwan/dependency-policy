@@ -1,0 +1,29 @@
+name: 依賴政策：container
+description: push 之前檢查已經 build 好的映像，OS 套件或 runtime 有 high／critical 漏洞就失敗。要和 docker build 放在同一個 job，而且專案已經 checkout；Node 使用 runner 現有的，需要 22.9 以上。
+
+# inputs 和 gate 的 container 子命令參數一一對應（scripts/entries/container.mjs），預設值也要相同
+inputs:
+  image:
+    description: 要檢查的映像，必須已在 Docker daemon 上（用 buildx 時要加 --load），不會從 registry 拉取
+    required: true
+  trivyignore:
+    description: 例外清單，相對於工作目錄；檔案不存在就是沒有例外
+    default: .trivyignore.yaml
+  runtime:
+    description: 另外檢查映像裡的語言 runtime，目前只支援 node；不填就不檢查
+    default: ''
+  bypass-file:
+    description: 資料源中斷時的繞過紀錄，相對於工作目錄；檔案不存在就是沒有繞過，空字串表示不理會繞過紀錄
+    default: gate-bypass.yaml
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # 值經由環境變數傳入，不直接插進腳本，內容才不會被當成指令執行
+      env:
+        IMAGE: ${{ inputs.image }}
+        TRIVYIGNORE: ${{ inputs.trivyignore }}
+        RUNTIME: ${{ inputs.runtime }}
+        BYPASS_FILE: ${{ inputs.bypass-file }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/action.sh" container "--image=$IMAGE" "--trivyignore=$TRIVYIGNORE" "--runtime=$RUNTIME" "--bypass-file=$BYPASS_FILE"

@@ -1,0 +1,21 @@
+name: 依賴政策：npm
+description: 部署前檢查一份 package-lock.json 的簽章與漏洞，有 high／critical 就失敗。要先 checkout 專案；Node 使用 runner 現有的，需要 22.9 以上，npm 由 action 自帶。會在 lockfile-dir 重新安裝 node_modules 且不執行安裝腳本，所以要放在專案自己的 npm ci 之前。
+
+# inputs 和 gate 的 npm 子命令參數一一對應（scripts/entries/npm.mjs），預設值也要相同
+inputs:
+  lockfile-dir:
+    description: package-lock.json 所在的目錄，相對於工作目錄
+    default: .
+  bypass-file:
+    description: 資料源中斷時的繞過紀錄，相對於工作目錄；檔案不存在就是沒有繞過，空字串表示不理會繞過紀錄
+    default: gate-bypass.yaml
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # 值經由環境變數傳入，不直接插進腳本，內容才不會被當成指令執行
+      env:
+        LOCKFILE_DIR: ${{ inputs.lockfile-dir }}
+        BYPASS_FILE: ${{ inputs.bypass-file }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/action.sh" npm "--lockfile-dir=$LOCKFILE_DIR" "--bypass-file=$BYPASS_FILE"
