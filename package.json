@@ -1,0 +1,24 @@
+{
+  "name": "dependency-policy-gate",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "dependency-policy-gate": "scripts/gate.mjs"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "test:smoke": "node test/smoke/run.mjs"
+  },
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "dependencies": {
+    "audit-ci": "7.1.1",
+    "cross-spawn": "7.1.2",
+    "jju": "1.4.0",
+    "npm": "11.21.3",
+    "semver": "7.8.6",
+    "yaml": "2.9.1"
+  }
+}

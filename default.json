@@ -1,0 +1,53 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "中央依賴政策的升級規則（docs/adr/0001-dependency-policy.md §6、§7、§11）",
+  "extends": ["config:best-practices"],
+  "timezone": "Asia/Taipei",
+  "schedule": ["* * * * 1"],
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "lockFileMaintenance": {
+    "description": "Renovate 不能把它和其他升級合成同一個 PR，所以關閉",
+    "enabled": false
+  },
+  "vulnerabilityAlerts": {
+    "description": "Renovate 預設讓安全修補略過冷卻期，這裡改成照樣等 3 天；不受 schedule 限制則維持預設",
+    "minimumReleaseAge": "3 days"
+  },
+  "packageRules": [
+    {
+      "description": "自動合併預設開啟（放在最上層，專案才能用 automerge: false 整個關掉），這裡排除要人工合併的類型",
+      "matchUpdateTypes": ["major", "replacement", "rollback", "lockFileMaintenance"],
+      "automerge": false
+    },
+    {
+      "description": "非 major 每週合成一個 PR，中央元件的三處引用也在內",
+      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+      "groupName": "non-major dependencies"
+    },
+    {
+      "description": "npm：冷卻期對齊 .npmrc 的 min-release-age（docs/adr/0002-dependency-policy-npm.md §4）。只列有發布時間可查的類型，其他類型會永遠等不到",
+      "matchDatasources": ["npm"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Docker digest 不設冷卻期：重推 tag 會重設時間戳，會一直卡住",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "中央元件的 major：action、gate 映像、preset 合成一個 PR",
+      "matchPackageNames": ["rbmp-taiwan/dependency-policy", "ghcr.io/rbmp-taiwan/dependency-policy-gate"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "dependency-policy"
+    },
+    {
+      "description": "中央元件不設冷卻期：GHCR 查不到發布時間，只有部分引用等待的話三處版本會錯開",
+      "matchPackageNames": ["rbmp-taiwan/dependency-policy", "ghcr.io/rbmp-taiwan/dependency-policy-gate"],
+      "minimumReleaseAge": null
+    }
+  ]
+}

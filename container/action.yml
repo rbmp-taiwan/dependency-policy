@@ -1,0 +1,43 @@
+name: 依賴政策：container
+description: push 之前檢查已經 build 好的映像，OS 套件或 runtime 有 high／critical 漏洞就失敗；每週重掃改用 issue 追蹤，不因漏洞失敗。要和 docker build 放在同一個 job，而且專案已經 checkout；Node 使用 runner 現有的，需要 22.9 以上。
+
+# inputs 和 gate 的 container 子命令參數一一對應（scripts/entries/container.mjs），預設值也要相同。github-token 例外，它不能出現在參數裡
+inputs:
+  image:
+    description: 要檢查的映像，必須已在 Docker daemon 上（用 buildx 時要加 --load），不會從 registry 拉取
+    required: true
+  trivyignore:
+    description: 例外清單，相對於工作目錄；檔案不存在就是沒有例外
+    default: .trivyignore.yaml
+  runtime:
+    description: 另外檢查映像裡的語言 runtime，目前只支援 node；不填就不檢查
+    default: ''
+  bypass-file:
+    description: 資料源中斷時的繞過紀錄，相對於工作目錄；檔案不存在就是沒有繞過，空字串表示不理會繞過紀錄
+    default: gate-bypass.yaml
+  rescan-service:
+    description: >-
+      只給每週重掃用：服務的名稱，填了就改成維護這個服務的追蹤 issue，查到漏洞不算失敗，讀不到資料才失敗。
+      issue 開在執行 workflow 的 repo，列出映像的漏洞，所以公開 repo 的 issue 任何人都看得到。
+      名稱在同一個 repo 裡不能重複，也不要更改，否則會另外開一張並重新起算；可用英數字與 . _ / : -，最長 100 個字元。
+      啟用時不理會 bypass-file，過期的例外視為無效。不填就是一般的部署 gate
+    default: ''
+  github-token:
+    description: >-
+      每週重掃用來讀寫 issue，job 要有 permissions: issues: write；沒填 rescan-service 時不使用。
+      只認得同一個身分開立的 issue，所以換成其他身分的 token 會另外開一張並重新起算
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # 值經由環境變數傳入，不直接插進腳本，內容才不會被當成指令執行
+      env:
+        IMAGE: ${{ inputs.image }}
+        TRIVYIGNORE: ${{ inputs.trivyignore }}
+        RUNTIME: ${{ inputs.runtime }}
+        BYPASS_FILE: ${{ inputs.bypass-file }}
+        RESCAN_SERVICE: ${{ inputs.rescan-service }}
+        GATE_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/action.sh" container "--image=$IMAGE" "--trivyignore=$TRIVYIGNORE" "--runtime=$RUNTIME" "--bypass-file=$BYPASS_FILE" "--rescan-service=$RESCAN_SERVICE"

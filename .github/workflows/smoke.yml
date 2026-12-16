@@ -1,0 +1,82 @@
+# 用真實工具執行 gate。測試替身發現不了工具輸出格式的改變。案例定義在 test/smoke/cases.mjs。
+name: smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# 兩個 action job 都刻意不用 setup-node：runner 預裝的 npm 比 gate 的下限舊，才看得出 action 有沒有用自己的 npm
+jobs:
+  # 所有案例，結束碼與原因都檢查
+  action-cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: node test/smoke/run.mjs action
+
+  # 同一份案例改由 gate 映像執行，預期結果相同
+  image-cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: bash gate-image/build.sh
+      - run: node test/smoke/run.mjs image
+
+  # 由真正的 runner 執行 action，確認 inputs、預設值與路徑的處理方式和上面的模擬相同。
+  # 專案在 workspace 根目錄，action 在別的目錄，和從其他 repo 引用時一樣。
+  action-uses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: policy
+      - name: 記下 action 執行前的環境
+        run: printf '%s\n' "$PATH" "$(node --version)" "$(npm --version)" | tee "$RUNNER_TEMP/before"
+
+      - run: node policy/test/smoke/prepare.mjs npm-exception .
+      - uses: ./policy/npm
+        with:
+          lockfile-dir: app
+
+      # 和上一個案例的差別只有例外，所以擋下的原因就是那個漏洞
+      - run: node policy/test/smoke/prepare.mjs npm-vulnerable .
+      - id: vulnerable
+        uses: ./policy/npm
+        continue-on-error: true
+      - name: 有漏洞的專案要被擋下
+        env:
+          OUTCOME: ${{ steps.vulnerable.outcome }}
+        run: test "$OUTCOME" = failure
+
+      - id: image
+        run: node policy/test/smoke/prepare.mjs container-clean .
+      - uses: ./policy/container
+        with:
+          image: ${{ steps.image.outputs.image }}
+
+      # 專案裡有過期的繞過紀錄，空字串沒有原樣傳到就會失敗。放在最後，這份紀錄會擋下其他案例
+      - run: node policy/test/smoke/prepare.mjs npm-no-dependencies .
+      - uses: ./policy/npm
+        with:
+          bypass-file: ''
+
+      - name: action 不改變後續步驟的 PATH、Node 與 npm
+        run: printf '%s\n' "$PATH" "$(node --version)" "$(npm --version)" | diff "$RUNNER_TEMP/before" -
