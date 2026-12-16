@@ -51,8 +51,8 @@ function installStubs(t, tools) {
  * 採用第一個符合的：args 是實際參數的開頭，includes 是出現在任何位置的參數；
  * times 是最多使用幾次，用完就往下找，不填就不限；hang: true 表示一直不結束。沒有任何回應符合時，替身以 127 結束。
  * env：額外的環境變數；值是 undefined 時移除該變數。重試的等待預設縮短，不讓測試變慢。
- * 回傳 { code, output, calls }；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, cwd, files, env }，
- * files 是當時 cwd 裡的檔案，env 是工具收到的環境變數。
+ * 回傳 { code, output, calls }；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, stdin, cwd, files, env }，
+ * stdin 是 gate 傳入的內容，files 是當時 cwd 裡的檔案，env 是工具收到的環境變數。
  */
 export function runGate(t, { args, cwd, tools = {}, env: extraEnv = {} }) {
   const stubDir = installStubs(t, tools);

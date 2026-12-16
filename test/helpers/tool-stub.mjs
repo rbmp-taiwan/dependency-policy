@@ -12,7 +12,15 @@ const index = responses.findIndex(({ args: prefix = [], includes = [], times = I
   prefix.every((arg, position) => arg === args[position])
   && includes.every((arg) => args.includes(arg))
   && used.filter((call) => call.tool === tool && call.response === i).length < times);
-appendFileSync(log, `${JSON.stringify({ tool, args, cwd: process.cwd(), files: readdirSync('.'), env: process.env, response: index })}\n`);
+/** gate 沒有傳入內容時，stdin 是空的裝置；Windows 讀它可能丟出 EOF。 */
+function readStdin() {
+  try {
+    return readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
+}
+appendFileSync(log, `${JSON.stringify({ tool, args, stdin: readStdin(), cwd: process.cwd(), files: readdirSync('.'), env: process.env, response: index })}\n`);
 
 const response = responses[index];
 if (response?.hang) {

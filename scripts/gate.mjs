@@ -7,7 +7,8 @@ import { npmEntry } from './entries/npm.mjs';
 import { GateFailure } from './lib/gate-failure.mjs';
 
 /**
- * 子命令 → 入口。入口提供 options（node:util parseArgs 的格式）與 run(參數值)，擋下時丟出 GateFailure。
+ * 子命令 → 入口。入口提供 options（node:util parseArgs 的格式）與 run(參數值)，擋下時丟出 GateFailure；
+ * 「通過」不足以說明結果時，run 回傳要印出的結論。
  * 選用：required 列出必填的參數；choices 是「參數 → 可以用的值」。兩者都把空字串當成沒填。
  */
 const entries = { npm: npmEntry, container: containerEntry };
@@ -35,8 +36,8 @@ try {
 }
 
 try {
-  await command.entry.run(command.values);
-  console.log(`\n[gate] ${command.name}：通過`);
+  const conclusion = await command.entry.run(command.values) ?? '通過';
+  console.log(`\n[gate] ${command.name}：${conclusion}`);
 } catch (error) {
   if (!(error instanceof GateFailure)) throw error;
   console.error(`\n[gate] ${command.name} 擋下：${error.message}`);
