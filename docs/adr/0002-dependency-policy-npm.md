@@ -103,7 +103,7 @@ npm install <pkg>@<ver> --min-release-age-exclude=<pkg>
 - 只在這次指令上用，不寫進 `.npmrc`。
 - transitive 依賴用 `overrides` 修時，做法相同。
 - 修補版本新帶進來的依賴如果也未滿 3 天，安裝會失敗，這時只能等。
-- commit 訊息或 PR 標題寫上 GHSA ID。
+- 人工看過 lockfile 的 diff；commit 訊息或 PR 標題寫上 advisory ID（GHSA）和「bypass min-release-age」。
 
 ### 6. pre-push（0001 §4）
 
