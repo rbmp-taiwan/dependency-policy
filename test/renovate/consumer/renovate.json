@@ -1,0 +1,3 @@
+{
+  "extends": ["github>rbmp-taiwan/dependency-policy#v1.0.0"]
+}
