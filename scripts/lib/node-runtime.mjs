@@ -5,6 +5,7 @@ import { download } from './download.mjs';
 import { GateFailure } from './gate-failure.mjs';
 import { isObject } from './is-object.mjs';
 import { runTool } from './run-tool.mjs';
+import { sources } from './sources.mjs';
 import { readTarball } from './tarball.mjs';
 import { testableMs, testableUrls } from './test-override.mjs';
 
@@ -172,7 +173,7 @@ function findVulnerabilities(version, advisories) {
 export async function scanNodeRuntime(image, bypasses) {
   const version = await readNodeVersion(image);
   await warnAboutBlindSpots(version);
-  const source = await readSource('node-security-wg', bypasses, readAdvisories);
+  const source = await readSource(sources.nodeSecurityWg, bypasses, readAdvisories);
   if (!source) return [];
   const { advisories } = source;
   console.log(`[gate] 映像 ${image} 的 Node 版本是 ${version}，比對了 ${advisories.length} 筆官方漏洞資料`);

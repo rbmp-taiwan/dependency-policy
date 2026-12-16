@@ -2,9 +2,8 @@
 import { resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { isObject } from './is-object.mjs';
+import { sources } from './sources.mjs';
 import { loadTimedList } from './timed-list.mjs';
-
-const sources = ['npm-advisories', 'npm-signatures', 'trivy-db', 'node-security-wg'];
 
 /** 每個入口都要併進自己的 options。 */
 export const bypassOptions = {
@@ -32,7 +31,7 @@ export function loadBypasses(file) {
     title: '繞過紀錄',
     advice: '資料源已恢復就刪除這筆，還沒恢復就續期',
     fields: { source: 'source', reason: 'reason', owner: 'owner', added: 'added', expires: 'expires' },
-    choice: { field: 'source', values: sources },
+    choice: { field: 'source', values: Object.values(sources) },
     limit: () => ({ days: 3, subject: '繞過紀錄' }),
     parse,
   });

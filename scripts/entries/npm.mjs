@@ -7,6 +7,7 @@ import { GateFailure } from '../lib/gate-failure.mjs';
 import { fromRegistry, readLockfile, rejectForeignContent, rejectUndeclaredSources } from '../lib/npm-lockfile.mjs';
 import { fetchFlags, publishedReader, readAdvisories, readSignatures } from '../lib/npm-sources.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
+import { sources } from '../lib/sources.mjs';
 import { auditCiList } from '../lists/audit-ci.mjs';
 
 // 和 devEngines 的下限一致（docs/adr/0002-dependency-policy-npm.md §3）。太舊的 npm 會默默略過供應鏈防護設定，也沒有 npm install-scripts
@@ -64,7 +65,7 @@ function describeForeign({ dependencies }, { stderr }) {
 }
 
 async function checkSignatures(bypasses, { cwd }) {
-  const signatures = await readSource('npm-signatures', bypasses, () => readSignatures(npmFlags, { cwd }));
+  const signatures = await readSource(sources.npmSignatures, bypasses, () => readSignatures(npmFlags, { cwd }));
   if (signatures?.problems.length > 0) {
     throw new GateFailure(`簽章驗證未通過（npm audit signatures），尚未檢查漏洞：\n${signatures.problems.map((problem) => `  - ${problem}`).join('\n')}`);
   }
@@ -74,7 +75,7 @@ async function checkSignatures(bypasses, { cwd }) {
 async function checkContent(lockfile, bypasses, { cwd }) {
   const packages = fromRegistry(lockfile.dependencies);
   if (packages.length > 0) {
-    const source = await readSource('npm-signatures', bypasses, publishedReader(packages, npmFlags, { cwd }));
+    const source = await readSource(sources.npmSignatures, bypasses, publishedReader(packages, npmFlags, { cwd }));
     if (source) {
       rejectForeignContent(lockfile.dependencies, source.published);
       console.log(`[gate] lockfile 的 ${packages.length} 個套件和 registry 上的內容一致`);
@@ -131,7 +132,7 @@ export const npmEntry = {
     await checkContent(lockfile, bypasses, { cwd });
 
     // audit-ci 的輸出看不出讀不到的原因，所以 gate 先讀一次，確認讀得到再交給它判斷
-    const advisories = await readSource('npm-advisories', bypasses, () => readAdvisories(npmFlags, { cwd }));
+    const advisories = await readSource(sources.npmAdvisories, bypasses, () => readAdvisories(npmFlags, { cwd }));
     if (advisories) await checkVulnerabilities(exceptions, { cwd });
   },
 };

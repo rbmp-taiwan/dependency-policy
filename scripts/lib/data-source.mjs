@@ -26,7 +26,7 @@ export async function retryUnavailable(name, read) {
 
 /**
  * 讀取一個資料源。回傳 read 的結果；讀不到但有相符的繞過紀錄時印出那一筆並回傳 null，呼叫端略過這項檢查。
- * bypasses 來自 loadBypasses。
+ * source 是 sources 裡的名稱，bypasses 來自 loadBypasses。
  * read 負責分清三種情況：
  * - 讀到了：回傳 unavailable 以外的任何物件，有沒有檢查到問題由呼叫端判斷
  * - 確定是資料源讀不到：回傳 { unavailable: 原因 }，只有這種能繞過；因為逾時被縮短而讀不到時另外帶 shortenedBy（見 testableTimeout），不能繞過
