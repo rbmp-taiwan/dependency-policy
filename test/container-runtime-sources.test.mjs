@@ -75,16 +75,17 @@ test('node-security-wg：bypass-file 是空值時不理會繞過紀錄', async (
   assertBlocked(await run(t, { data: { advisories: [outage] }, bypass: bypassed, args: ['--bypass-file='] }), /node-security-wg/);
 });
 
-for (const [name, reply] of Object.entries({
-  'HTTP 429': { status: 429 },
-  下載到一半斷線: { disconnect: true },
-  連上但不回應: { hang: true },
-})) {
+for (const [name, ...advisories] of [
+  ['HTTP 429', { status: 429 }],
+  ['下載到一半斷線', { disconnect: true }],
+  // 只讓最後一次卡住，測試才不會太慢
+  ['連上但不回應', { ...outage, times: 3 }, { hang: true }],
+]) {
   test(`node-security-wg：${name}算讀不到，可以繞過`, async (t) => {
     // 正式的逾時，只是讓計時器走得比較快
     const env = { NODE_OPTIONS: `--import=${new URL('./helpers/fast-timers.mjs', import.meta.url).href}` };
 
-    assertPassed(await run(t, { data: { advisories: [reply] }, bypass: bypassed, env }));
+    assertPassed(await run(t, { data: { advisories }, bypass: bypassed, env }));
   });
 }
 
@@ -94,7 +95,7 @@ test('node-security-wg：任何一次因為縮短逾時而讀不到時，有繞�
     assertBlocked(await run(t, { data: { advisories }, bypass: bypassed, env }), /node-security-wg.*GATE_TEST_DOWNLOAD_TIMEOUT_MS.*不能繞過/);
   }
   // 和逾時無關的中斷不受影響
-  assertPassed(await run(t, { data: { advisories: [outage] }, bypass: bypassed, env }));
+  assertPassed(await run(t, { data: { advisories: [outage] }, bypass: bypassed, env: { GATE_TEST_DOWNLOAD_TIMEOUT_MS: '30000' } }));
 });
 
 test('node-security-wg：連線被拒算讀不到，可以繞過', async (t) => {

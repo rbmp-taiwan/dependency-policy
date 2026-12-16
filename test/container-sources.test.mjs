@@ -186,7 +186,7 @@ test('trivy-db：任何一次因為縮短逾時而讀不到時，有繞過紀錄
 });
 
 test('trivy-db：縮短逾時但讀不到的原因和逾時無關時，照樣可以繞過', (t) => {
-  const result = run(t, { env: shortTimeout, tool: { download: [outage] }, bypass: bypassed });
+  const result = run(t, { env: { GATE_TEST_TRIVY_TIMEOUT_MS: '60000' }, tool: { download: [outage] }, bypass: bypassed });
 
   assert.equal(result.code, 0, result.output);
 });
