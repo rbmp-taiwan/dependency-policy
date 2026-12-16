@@ -163,10 +163,12 @@
   - `config:best-practices`，包含 Dockerfile 基底映像的 digest 釘選。
   - 每個生態系的 `minimumReleaseAge` 和該生態系套件管理器的冷卻期對齊（生態系 ADR）。bot 的冷卻期如果比較短，提出的版本套件管理器會拒絕安裝。
   - Docker 的 digest 更新不設冷卻期。Docker Hub 重推 tag 時會重設時間戳，長冷卻期會讓 digest 更新一直卡住。
+  - 中央元件的三處引用也不設冷卻期，原因見第 11 節。
   - patch、minor、pin、digest 在冷卻期過後、PR workflow 綠燈時自動合併（自動合併的條件見下文）。
   - 非 major 的升級每個 repo **每週合成一個 PR**（`groupName` 加 `schedule`，例如每週一早上）。安全修補照 Renovate 預設，不受 schedule 限制。
   - Docker digest 更新不會標成安全更新，所以也照每週的 schedule，最長約等 7 天。部署 gate 因為 OS 套件或 runtime 擋下、等不到下週時，維護者從 Renovate 的 Dependency Dashboard 勾選「Awaiting Schedule」裡的那一項，立即開出 PR；或照第 3 節加例外。
   - major 各自開 PR，由人工合併。
+  - 關閉 `config:best-practices` 預設啟用的 lock file maintenance。Renovate 不能把它和其他升級合成同一個 PR，每個 repo 每週會多一個 PR。代價是間接依賴的一般更新較慢；high 以上的漏洞仍由 gate 擋下。
   - `automergeType: "pr"`、`platformAutomerge: false`：由 Renovate 確認所有 check 都成功後才合併，不依賴 GitHub 的 branch protection。管理者仍然可以手動合併紅燈的 PR，這個漏洞由部署 gate 補上。
 - **PR workflow**：有 Renovate 的開發 remote 一律加一個，Renovate 只在它綠燈時自動合併。
   - 觸發只用 `pull_request`，不加 `push`：大多數 repo 直接 push，加了只會浪費分鐘數。人工開的 PR 也會跑。
@@ -184,6 +186,7 @@
 
 - **預設等冷卻期過。**
   - 修補版本未滿冷卻期時，Renovate 不會開 PR。版本滿期後，Renovate 會自動開出修補 PR。
+  - Renovate 預設讓安全修補略過冷卻期，所以 preset 必須在 `vulnerabilityAlerts` 裡明設 `minimumReleaseAge`。只設一般的 `minimumReleaseAge` 對安全修補無效。
   - 這段期間要部署，就照第 3 節加一筆例外。
 - **critical 可以手動繞過**，只在維護者判斷不能等的時候，而且只針對 advisory 指定的修補版本。指令由生態系 ADR 定義，只在這次指令上用，不寫進設定檔。
 - **繞過時的紀錄**：lockfile 的 diff 要人工看過；commit 訊息或 PR 標題要寫上 advisory ID 和「bypass min-release-age」。不另外建清單。
@@ -267,7 +270,9 @@
     - 處理：由人工合併，PR 附遷移說明，維護者更新 skill 後重跑。
   - **minor**：新增功能，不影響現有專案。新增一個生態系也算 minor。
   - **patch**：修正錯誤。
-  - minor 和 patch 跟依賴升級一樣處理（第 6 節）：冷卻期過後併進每週的 PR，符合自動合併條件時自動合併。
+  - minor 和 patch 併進每週的 PR，符合自動合併條件時自動合併（第 6 節）。和其他依賴不同的是**不設冷卻期**：
+    - Renovate 查不到 GHCR 映像的發布時間。三處都設冷卻期，gate 映像的升級會永遠卡住；只設 action 和 preset，三處的版本會錯開。
+    - 這些元件由中央 repo 自己發布，不是第三方套件。
 
 ### 12. 生態系
 
