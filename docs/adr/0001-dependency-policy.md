@@ -103,7 +103,8 @@
 - **`container` 入口**：對一個已經 build 好、還沒 push 的映像依序執行：
   1. 驗證 `.trivyignore.yaml` 與 `gate-bypass.yaml`
   2. Trivy（釘版本與 digest）：
-     - 先用 `--download-db-only` 下載漏洞 DB，再用 `--skip-db-update` 掃描。只有前者失敗才算讀不到 `trivy-db`；掃描失敗一律不能繞過。
+     - 先用 `--download-db-only` 下載漏洞 DB，再用 `--skip-db-update` 掃描。只有前者失敗才可能算讀不到 `trivy-db`；掃描失敗一律不能繞過。
+     - 下載失敗時，Trivy 的結束碼與訊息開頭都一樣，所以 gate 依列出的原因判斷：HTTP 5xx、429、registry 回報暫停服務、DNS 或連線失敗、回應不是 JSON，算讀不到。其他一律不能繞過，例如 401、403、404、憑證錯誤、本機磁碟或權限的問題，以及沒看過的訊息。
      - 下載卡住時 Trivy 不會自己結束，所以 gate 計時，逾時就強制中止，算讀不到。
      - 掃描用 `--pkg-types os --ignore-unfixed --severity HIGH,CRITICAL --image-src docker --exit-code 10`，只看 Docker daemon 上的映像。Trivy 預設有漏洞也以 0 結束，自己出錯則是 1，所以要指定別的結束碼才分得開。
      - gate 讀 JSON 報告，自己套用 `.trivyignore.yaml` 的例外，剩下任何一筆就擋下。

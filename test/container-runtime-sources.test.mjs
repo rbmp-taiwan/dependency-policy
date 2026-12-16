@@ -147,7 +147,7 @@ test('OS 套件與 runtime 都有漏洞時一次列出', async (t) => {
   assertBlocked(await run(t, { tool: osVulnerable, data: { advisories: [vulnerable] } }), /CVE-2026-1001/, new RegExp(cve));
 });
 
-const noDatabase = { download: [{ code: 1, stderr: 'FATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: 503\n' }] };
+const noDatabase = { download: [{ code: 1, stderr: 'FATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from any source: 1 error occurred:\n\t* OCI repository error: 1 error occurred:\n\t* GET https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2: unexpected status code 503 Service Unavailable\n' }] };
 for (const [name, tool, pattern] of [
   ['讀不到 trivy-db', noDatabase, /trivy-db/],
   ['Trivy 的版本不對', { version: [{ stdout: 'Version: 0.1.0\n' }] }, /0\.1\.0/],
