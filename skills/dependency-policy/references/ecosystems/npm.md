@@ -17,7 +17,7 @@
 
 - **workflow**：改用 Node 24，或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
 - **部署主機**：手動清單，**合併之前**升級 npm 或 Node，否則合併後的第一次部署會失敗。
-- **本機**：請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。手動清單加一項，通知其他開發者。
+- **本機**：請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。手動清單加一項，**合併之前**通知其他開發者。
 
 ## 元件
 
@@ -40,7 +40,7 @@
 
 - `__LOCKFILE_DIR__`：lockfile 的目錄，相對於 repo 根目錄，根目錄是 `.`。
 - `__NODE_VERSION__`：專案部署時用的 Node major 版本。
-- `__NPM_VERSION__`：Node 22 以下才需要，用 npm 11 的最新正式版（`npm view npm@11 version` 的最後一行）。Node 24 以上刪除那一步。
+- `__NPM_VERSION__`：Node 22 以下才需要，用 npm 11 的最新正式版（`npm view npm@11 version --json` 的最後一個）。Node 24 以上刪除那一步。
 - `__VERIFY_COMMAND__`：維護者勾選的驗證指令，每個指令重複一次那個 step。一項都沒有時，連同 `setup-node`、`npm ci` 一起刪除，只留 cache 與 gate。
 
 **allowScripts**：
@@ -51,9 +51,9 @@
 
 **pre-push**（維護者要安裝時）：
 
-1. 沒有 husky 時：`npm install --save-dev husky`，並在 `scripts` 加 `"prepare": "husky || true"`。`|| true` 是必要的：部署主機用 `npm ci --omit=dev` 時沒有 husky，少了它安裝會失敗。已有 `prepare` 時接在後面。
+1. 沒有 husky 時：`npm install --save-dev husky`（專案的依賴都寫死版本時加 `--save-exact`），並在 `scripts` 加 `"prepare": "husky || true"`。`|| true` 是必要的：部署主機用 `npm ci --omit=dev` 時沒有 husky，少了它安裝會失敗。已有 `prepare` 時接在後面。`package.json` 不在 repo 根目錄時，先 `cd` 回根目錄，再執行 `husky <目錄>/.husky`。
 2. 把 `templates/npm/pre-push.sh` 寫進 `.husky/pre-push`，已有內容時附加在最後。
-3. 執行一次 `npm run prepare`，再用 `sh .husky/pre-push` 確認跑得起來。
+3. 執行一次 `npm run prepare`。步驟 5 處理完漏洞後，再用 `sh` 執行這個 hook，確認以 0 結束。
 
 ### 本機跑 gate
 
@@ -71,9 +71,9 @@ docker run --rm --platform linux/amd64 -v "$PWD:/workspace" -v /workspace/__LOCK
 
 **處理漏洞**，依序嘗試：
 
-1. `npm audit fix`，或升級直接依賴。major 升級先問維護者。
+1. `npm audit fix`。直接依賴寫死版本時它不會動，改用 `npm install --save-exact <套件>@<修補版本>`。major 升級先問維護者。
 2. 間接依賴用 `package.json` 的 `overrides`。
-3. 還沒有修補、修補版本未滿 3 天、或維護者決定稍後處理：在 `audit-ci.jsonc` 加例外，格式見檔案裡的註解。每個 GHSA 一筆。
+3. 還沒有修補、修補版本未滿 3 天、或維護者決定稍後處理：在 `audit-ci.jsonc` 加例外，格式見檔案裡的註解。每個 GHSA 一筆。registry 上一直沒有修補版本的套件，每 30 天都要續期，所以先查專案有沒有用到它，並建議移除或換掉。
 
 改完看過 lockfile 的 diff，再重跑驗證指令與 gate。
 

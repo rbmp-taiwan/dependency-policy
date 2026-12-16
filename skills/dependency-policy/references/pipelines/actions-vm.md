@@ -1,6 +1,6 @@
 # 管道：Actions → SSH 到 VM
 
-這條管道還沒有在正式的專案上驗證過，在計畫裡告訴維護者，第一次部署請人看著。
+這條管道還沒有在正式的專案上驗證過，在計畫裡告訴維護者。
 
 ## 偵測
 
@@ -22,19 +22,22 @@
 | checkout | 修改 | SSH 之前要有 `actions/checkout`，而且不指定 `ref`，gate 檢查的才是 `github.sha` |
 | 部署 gate | 引用 | 每個生態系的 `templates/<生態系>/deploy-steps.yml` 接在 checkout 之後，取代 `# __DEPLOY_STEPS__`。要在 SSH、scp、rsync 以及專案自己的安裝與 build 之前，並在同一個 job。每份 lockfile 各一步。不加 `continue-on-error` 或 `if: always()` |
 | VM 部署 `github.sha` | 修改 | 見下方 |
+| `permissions: contents: read` | 修改 | workflow 沒有設定時。已有的設定保留 |
+| `concurrency`，不取消進行中的部署 | 修改 | workflow 沒有設定時。VM 部署的是指定的 commit，兩次部署同時跑，較舊的可能後完成而蓋掉較新的 |
+| 看著第一次部署 | 手動清單，合併之後 | 看 Actions 的 log 與服務狀態 |
 | 停用其他途徑 | 手動清單，合併之後 | VM 的定時更新或手動 `git pull` 會繞過 gate。負責人：VM 管理者 |
 | VM 的 remote 能 fetch | 手動清單，合併之前 | 只在 VM 原本不是用 `git pull` 取得程式碼、改成 `git fetch` 時需要 |
 
 **VM 部署 `github.sha`**：`git pull` 取得的是分支當下最新的 commit，可能比 gate 檢查過的還新。換成：
 
 ```sh
-set -euo pipefail
+set -eu
 git fetch origin "$SHA"
 git checkout --detach "$SHA"
 ```
 
 - `$SHA` 由 workflow 傳入 `github.sha`，傳法照既有的 SSH 方式。用第三方 SSH action 時，直接在 `script` 裡寫 `${{ github.sha }}`。
-- `set -e` 不能省：取出 commit 失敗時要停下來，不能繼續重啟舊版。
+- `set -eu` 不能省：取出 commit 失敗時要停下來，不能繼續重啟舊版。
 - 腳本在 repo 裡：把這三行放在 workflow 的 SSH 指令裡，再執行腳本，並從腳本拿掉 `git pull`。
 - 腳本在 VM 上：workflow 同樣改，另外在手動清單加「從 VM 上的腳本移除 `git pull`」，合併之前完成，負責人是 VM 管理者。
 - 由 runner 傳檔案過去：傳的就是 checkout 的內容，不用改。

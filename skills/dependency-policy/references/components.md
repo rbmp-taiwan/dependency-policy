@@ -10,7 +10,7 @@
 | PR workflow | 複製外殼、引用 action | 全部 | `templates/common/pr.yml` 寫成 `.github/workflows/dependency-policy.yml`，規則見下方「PR workflow」 |
 | pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。附加在既有 hook 的最後，原本的內容保留。專案用別的 hook 工具時照那個工具加，並記為偏離 |
 | 導入 ADR | 複製 | 全部 | `templates/common/adoption-adr.md`，步驟 6 寫入 |
-| 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR |
+| 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR。維護者要保留時，手動清單加一項「決定何時移除」 |
 | `gate-bypass.yaml` | 不寫入 | — | 只在資料源中斷時由維護者手寫。計畫不列，導入 ADR 的範本已附上寫法的連結 |
 | 安裝 Mend Renovate app | 手動清單，合併之後 | 全部 | 裝在 repo 的擁有者底下並選取這個 repo。負責人：擁有者帳號或組織的管理者 |
 | 開啟 Dependabot alerts | 手動清單，合併之後 | 個人帳號的 repo；組織的 repo 問維護者是否已由組織統一開啟 | Renovate 靠它得知新的漏洞。只開 alerts，security updates 保持關閉 |
@@ -24,14 +24,14 @@
 ## PR workflow
 
 1. 把每個生態系的 `templates/<生態系>/pr-steps.yml` 接在 `# __PR_STEPS__` 的位置，取代那一行並對齊縮排。每份 lockfile 各一組。
-2. 偵測到的驗證指令全部列進計畫，讓維護者勾選。每個指令各用一個 step，失敗時看得出是哪一項。
+2. 偵測到的驗證指令全部列進計畫，讓維護者勾選。每個指令各用一個 step，失敗時看得出是哪一項；環境變數也只寫在需要它的那個 step。
 3. **這個 workflow 不引用任何 secret。** 指令需要機密或外部服務時，在計畫裡標出來，由維護者選擇拿掉或改用寫在 `env` 的假值，原因記入導入 ADR。
 4. 既有的 PR workflow 已經跑同樣的指令時，指出重複，由維護者決定留哪一邊。
-5. 私人 repo：估算每月的 Actions 分鐘數（升級 PR 每週約 1–3 個、加上人工 PR 與部署，乘上每次的分鐘數），寫進計畫。
+5. 私人 repo：估算每月的 Actions 分鐘數（升級 PR 每週約 1–3 個、加上人工 PR 與部署，乘上每次的分鐘數；gate 每次約 1–2 分鐘），標明哪些數字是假設，寫進計畫。
 
 ## 代入值
 
-範本裡的 `__名稱__` 在寫入時代入。查不到就停下來告訴維護者，不用記憶中的值。
+範本裡的 `__名稱__` 在寫入時代入；計畫裡寫出查到的版本，SHA 可以先寫成 `<SHA>`。查不到就停下來告訴維護者，不用記憶中的值。
 
 | 代入值 | 內容 |
 |---|---|
@@ -49,12 +49,12 @@
 git ls-remote https://github.com/<owner>/<repo> "refs/tags/<tag>" "refs/tags/<tag>^{}"
 ```
 
-有 `^{}` 那一行就用它的 SHA，沒有就用唯一的那一行。專案已經用 SHA 釘住同一個 action 時，沿用專案的版本。
+有 `^{}` 那一行就用它的 SHA，沒有就用唯一的那一行。專案已經用 SHA 釘住同一個 action 時，沿用專案的版本。專案原有、只釘 tag 的 action 不用動，Renovate 會開 PR 釘成 SHA。
 
-**gate 映像**：`ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__@<digest>`，digest 用這個指令查：
+**gate 映像**：`ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__@<digest>`，digest 是這個指令輸出的最上層 `digest`（`manifests` 裡的不是）：
 
 ```sh
-docker buildx imagetools inspect ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__ --format '{{.Manifest.Digest}}'
+docker buildx imagetools inspect ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__ --format '{{json .Manifest}}'
 ```
 
 映像只有 linux/amd64。

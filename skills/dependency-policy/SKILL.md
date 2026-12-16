@@ -10,7 +10,7 @@ metadata:
 
 在目前的專案接上 `rbmp-taiwan/dependency-policy` 的部署 gate、PR 檢查與升級規則。每一步達到完成條件才進下一步。
 
-規則版本是 `v` 加上本檔 frontmatter 的 `metadata.version`，下文稱 **`__VERSION__`**。規則正本是公開 repo 在這個 tag 的 [0001](https://github.com/rbmp-taiwan/dependency-policy/blob/main/docs/adr/0001-dependency-policy.md) 與各生態系 ADR；需要引用條文時才讀，網址裡的 `main` 換成 `__VERSION__`。
+規則版本是 `v` 加上本檔 frontmatter 的 `metadata.version`，下文稱 **`__VERSION__`**。規則正本是 `https://github.com/rbmp-taiwan/dependency-policy/blob/__VERSION__/docs/adr/0001-dependency-policy.md` 與同目錄的生態系 ADR，需要引用條文時才讀。
 
 四個固定用語：
 
@@ -46,21 +46,21 @@ metadata:
 
 1. **偵測結果**：步驟 1 的每一項。
 2. **會寫入的檔案**：逐檔寫出新增的內容或修改的差異，每項編號，維護者才能逐項拒絕。
-3. **手動清單**：每項標明負責人，以及要在合併之前或之後完成。
+3. **手動清單**：每項標明負責人，以及要在「合併」之前或之後完成。直接 push 的專案，合併指的是 push 到部署分支。
 4. **偏離**：每項附原因。
-5. **首次掃描**：步驟 5 會跑哪些 gate；跑不起來的標明「首次掃描未完成」。
+5. **首次掃描**：步驟 5 會跑哪些 gate；跑不起來的標明「首次掃描未完成」。一併說明處理漏洞時還可能改到哪些檔案。
 
 **完成條件**：各「元件」段裡這個專案適用的每一列，都出現在第 2、3、4 部分的其中一處。
 
 ## 3. 確認
 
-把完整計畫交給維護者，等他明確回覆。被拒絕的項目連同原因移到「偏離」；其他項目因此要跟著改時（例如沒有 PR workflow 就不能自動合併），改好再確認一次。
+把完整計畫交給維護者，等他明確回覆。被拒絕的項目連同原因移到「偏離」。其他要寫入的檔案因此跟著改變時（例如沒有 PR workflow 就不能自動合併），把改變的部分再確認一次；只是移到偏離就不必再問。
 
-**完成條件**：維護者明確確認了最後一版計畫。
+**完成條件**：每一項要寫入的內容，維護者都明確同意過。
 
 ## 4. 寫入
 
-照確認過的計畫寫入工作目錄。範本在 `templates/`，代入值的取得方式在 [references/components.md](references/components.md#代入值)，版本、SHA 與 digest 都在這時查詢。
+照確認過的計畫寫入工作目錄。範本在 `templates/`，代入值的取得方式在 [references/components.md](references/components.md#代入值)，版本、SHA 與 digest 一律實際查詢。範本裡寫給 skill 看的註解，改寫成適合這個專案的說明或刪除。
 
 **完成條件**：計畫第 2 部分的檔案都已寫入（導入 ADR 留到步驟 6）；和步驟 0 的紀錄相比，`git status --short` 只多了計畫裡的檔案；寫入的檔案裡沒有剩下任何 `__名稱__`。
 
@@ -71,13 +71,13 @@ metadata:
 - **有 Docker**：用 gate 映像跑每個生態系的入口，指令在生態系參考檔。
 - **沒有 Docker**：跑生態系參考檔的替代指令，並把沒跑到的入口標為「首次掃描未完成」，加進手動清單。
 
-gate 列出的每一筆都交給維護者決定修掉或列入例外，照決定處理後重跑。例外的起算日是今天，critical 最長 7 天、high 最長 30 天。
+gate 列出的每一筆都交給維護者決定修掉或列入例外，照決定處理後重跑。例外的起算日是今天，critical 最長 7 天、high 最長 30 天；手動清單加一項「在到期日前修補或續期」，寫明 ID 與日期，因為過期當天起部署會被擋。
 
 **完成條件**：跑過的每個入口都以 0 結束；沒跑到的都在手動清單裡。
 
 ## 6. 追蹤 issue 與導入 ADR
 
-1. 用 `templates/common/adoption-adr.md` 寫導入 ADR。`〈…〉` 是要依實際結果填寫的地方。
+1. 用 `templates/common/adoption-adr.md` 寫導入 ADR，檔名與標題照專案的編號規則，例如 `0002-adopt-dependency-policy.md`。`〈…〉` 是要依實際結果填寫的地方。
 2. 用 `templates/common/tracking-issue.md` 寫追蹤 issue 的內文，標題固定是「依賴政策：導入」。把標題與內文給維護者看，同意後用 `gh issue create` 開**一張**。維護者不同意、或 `gh` 不能用時，把標題與內文存到 repo 以外的檔案交給他。
 3. 回報維護者：
    - 要 commit 的檔案清單，包括安裝 skill 時產生的 `skills-lock.json` 與 skill 目錄；

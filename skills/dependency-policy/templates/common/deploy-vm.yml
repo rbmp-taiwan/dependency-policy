@@ -31,7 +31,7 @@ jobs:
           (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy)
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy "$SSH_TARGET" bash -s -- "$GITHUB_SHA" <<'REMOTE'
-          set -euo pipefail
+          set -eu
           cd __APP_DIR__
           # 部署 gate 檢查過的那個 commit，不是分支最新的 commit
           git fetch origin "$1"
