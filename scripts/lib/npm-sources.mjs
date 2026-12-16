@@ -1,19 +1,18 @@
-// npm 入口的兩個資料源：執行 npm 並分清「讀到了」「讀不到」「其他失敗」，供 readSource 使用。
+// npm 入口的資料源：執行 npm 並分清「讀到了」「讀不到」「其他失敗」，供 readSource 使用。
 // npm 在這三種情況的結束碼都可能是 1，只能看 --json 的輸出。判斷依據是 npm 11、12 的實際輸出，升級 npm 時要重新確認。
 import { GateFailure } from './gate-failure.mjs';
+import { isObject } from './is-object.mjs';
 import { runTool } from './run-tool.mjs';
 
 // 重試由 gate 負責。npm 內建的重試不涵蓋 advisory API，其他請求則會等上好幾分鐘
 export const fetchFlags = ['--fetch-retries=0', '--fetch-timeout=30000'];
-
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 async function runNpmJson(args, { cwd }) {
   const { code, stdout, stderr } = await runTool('npm', args, { cwd, quiet: true });
   let report = null;
   try {
     const parsed = JSON.parse(stdout);
-    if (isObject(parsed)) report = parsed;
+    if (typeof parsed === 'object') report = parsed;
   } catch {
     // 留給呼叫端判斷：沒有 JSON 時看 stderr
   }
@@ -33,8 +32,8 @@ function isAdvisoryOutage({ message, statusCode }) {
   return statusCode === undefined ? unreachable.test(message) : statusCode >= 500 || statusCode === 429;
 }
 
-/** npm-advisories。讀到時回傳空物件：只確認讀得到，有沒有漏洞由 audit-ci 判斷。 */
-export async function readAdvisories(flags, { cwd }) {
+/** npm-advisories：只確認讀得到，讀得到時回傳空物件。有沒有漏洞由 audit-ci 判斷。 */
+export async function probeAdvisories(flags, { cwd }) {
   const { report, description } = await runNpmJson(['audit', '--json', ...flags, ...fetchFlags], { cwd });
   if (report?.auditReportVersion === 2 && isObject(report.vulnerabilities)) return {};
   if (report && isAdvisoryOutage(report)) return { unavailable: description };
@@ -65,4 +64,73 @@ export async function readSignatures(flags, { cwd }) {
     return { unavailable: description };
   }
   throw cannotBypass('簽章驗證無法完成（npm audit signatures）', description);
+}
+
+// 一次查詢 25 個、同時 8 個行程：約 1,500 個套件在 4 核心上 30 秒
+const packBatchSize = 25;
+const packConcurrency = 8;
+
+const packFlags = [
+  '--dry-run', '--ignore-scripts',
+  // 冷卻期與來源限制在安裝時已經套用；這裡查的是 registry 自己提供的內容，這兩個設定會讓查詢失敗
+  '--min-release-age=0', '--allow-remote=all',
+  // 其他平台的套件要下載整個 tarball，可能有上百 MB，所以等得比其他請求久
+  '--fetch-retries=0', '--fetch-timeout=120000',
+];
+
+/** 分成幾組，同名的套件放在不同組，因為 npm 12 的輸出以名稱為 key。 */
+function toBatches(packages) {
+  const batches = [];
+  for (const item of packages) {
+    let batch = batches.find(({ length, names }) => length < packBatchSize && !names.has(item.name));
+    if (!batch) batches.push(batch = { length: 0, names: new Set(), ids: [] });
+    batch.length += 1;
+    batch.names.add(item.name);
+    batch.ids.push(`${item.name}@${item.version}`);
+  }
+  return batches.map(({ ids }) => ids);
+}
+
+/**
+ * 回傳給 readSource 使用的 read（資料源 npm-signatures）：registry 上每個「名稱@版本」的內容。
+ * packages 是 { name, version }，可以重複。讀到時回傳 { published }，是「名稱@版本」→ { sha1, sha512 }，base64。
+ * 用 npm pack 查，registry 的位址、scope 與認證就和安裝時相同；npm 會確認下載的內容符合 registry 的 metadata，多數已經在快取裡。
+ */
+export function publishedReader(packages, flags, { cwd }) {
+  const published = new Map();
+  const unique = [...new Map(packages.map((item) => [`${item.name}@${item.version}`, item])).values()];
+  let pending = toBatches(unique);
+
+  async function readBatch(ids) {
+    const { code, report, error, description } = await runNpmJson(['pack', '--json', ...packFlags, ...flags, '--', ...ids], { cwd });
+    if (outageCode.test(error.code)) return description;
+    const found = new Map(code === 0 ? Object.values(report ?? {}).map((item) => [item?.id, item]) : []);
+    for (const id of ids) {
+      const { shasum, integrity } = found.get(id) ?? {};
+      const sha512 = /^sha512-(\S+)$/.exec(integrity)?.[1];
+      if (!sha512 || !/^[0-9a-f]{40}$/.test(shasum)) throw cannotBypass(`無法取得 ${id} 在 registry 上的內容（npm pack）`, description);
+      published.set(id, { sha1: Buffer.from(shasum, 'hex').toString('base64'), sha512 });
+    }
+    return undefined;
+  }
+
+  return async () => {
+    const queue = [...pending];
+    let unavailable;
+    let stopped = false;
+    await Promise.all(Array.from({ length: packConcurrency }, async () => {
+      while (queue.length > 0 && !stopped) {
+        try {
+          unavailable = await readBatch(queue.shift()) ?? unavailable;
+          stopped ||= unavailable !== undefined;
+        } catch (failure) {
+          stopped = true;
+          throw failure;
+        }
+      }
+    }));
+    // 重試時只查還沒讀到的
+    pending = pending.filter((ids) => !ids.every((id) => published.has(id)));
+    return unavailable === undefined ? { published } : { unavailable };
+  };
 }

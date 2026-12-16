@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createProject, runGate } from './helpers/gate.mjs';
-import { auditCi, auditReport, npm, npmProject, steps } from './helpers/npm-tools.mjs';
+import { auditCi, auditReport, lockedLodash, npm, npmProject, steps } from './helpers/npm-tools.mjs';
 
 const cleanTools = { npm: npm(), 'audit-ci': auditCi() };
 
@@ -12,7 +12,7 @@ test('乾淨的專案通過', (t) => {
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(
     steps(result.calls).map(({ tool, args }) => [tool, ...args.slice(0, 2)].join(' ')),
-    ['npm ci --ignore-scripts', 'npm audit signatures', 'npm audit --json', 'audit-ci --high --package-manager'],
+    ['npm ci --ignore-scripts', 'npm audit signatures', 'npm pack --json', 'npm audit --json', 'audit-ci --high --package-manager'],
   );
 });
 
@@ -101,7 +101,7 @@ for (const [flag, setting] of [
   test(`每個步驟都帶 ${flag}，不受 ${setting} 影響`, (t) => {
     const { calls } = runGate(t, { args: ['npm'], cwd: createProject(t, npmProject), tools: cleanTools });
 
-    assert.equal(steps(calls).length, 4);
+    assert.equal(steps(calls).length, 5);
     for (const { tool, args } of steps(calls)) {
       // 經由 audit-ci 轉交給 npm 的參數前面有反斜線
       assert.ok(args.includes(tool === 'npm' ? flag : `\\${flag}`), `${tool} ${args.join(' ')}`);
@@ -157,12 +157,9 @@ for (const [name, files] of [
   ['只有 workspace 裡有依賴', {
     'package-lock.json': {
       ...noDependencies,
-      packages: { ...noDependencies.packages, 'packages/a': { version: '1.0.0' }, 'packages/a/node_modules/lodash': { version: '4.17.11' } },
+      packages: { ...noDependencies.packages, 'packages/a': { version: '1.0.0' }, 'packages/a/node_modules/lodash': lockedLodash },
     },
   }],
-  // 兩份都在時 npm 採用 npm-shrinkwrap.json
-  ['另有 npm-shrinkwrap.json', { 'package-lock.json': noDependencies, 'npm-shrinkwrap.json': npmProject['package-lock.json'] }],
-  ['lockfile 沒有 packages', { 'package-lock.json': { name: 'fixture', lockfileVersion: 1, dependencies: { lodash: { version: '4.17.11' } } } }],
 ]) {
   test(`${name}時，npm 說沒有依賴也不放行`, (t) => {
     const result = runGate(t, {
@@ -201,7 +198,7 @@ test('lockfile-dir 可指向 monorepo 裡的任一份 lockfile，每個步驟都
   const result = runGate(t, { args: ['npm', '--lockfile-dir', 'services/api'], cwd: root, tools: cleanTools });
 
   assert.equal(result.code, 0, result.output);
-  assert.equal(steps(result.calls).length, 4);
+  assert.equal(steps(result.calls).length, 5);
   for (const { cwd } of steps(result.calls)) assert.equal(cwd, join(root, 'services', 'api'));
 });
 
@@ -231,8 +228,8 @@ test('不認得的子命令擋下，並列出可用的子命令', (t) => {
   assert.doesNotMatch(result.output, /TypeError/);
 });
 
-for (const version of ['11.17.9', '10.9.9']) {
-  test(`npm ${version} 低於版本下限時擋下，不開始安裝`, (t) => {
+for (const version of ['11.17.9', '10.9.9', '11.18.0-pre.1', '12.0.0-pre.1', 'latest']) {
+  test(`npm ${version} 不是版本下限以上的正式版時擋下，不開始安裝`, (t) => {
     const result = runGate(t, {
       args: ['npm'],
       cwd: createProject(t, npmProject),

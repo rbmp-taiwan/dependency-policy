@@ -3,7 +3,9 @@ import semver from 'semver';
 import { readSource } from './data-source.mjs';
 import { download } from './download.mjs';
 import { GateFailure } from './gate-failure.mjs';
+import { isObject } from './is-object.mjs';
 import { runTool } from './run-tool.mjs';
+import { sources } from './sources.mjs';
 import { readTarball } from './tarball.mjs';
 import { testableMs, testableUrls } from './test-override.mjs';
 
@@ -46,7 +48,6 @@ async function readNodeVersion(image) {
   throw new GateFailure(`映像 ${image} 裡找不到 Node，試過的位置：${nodePaths.join('、')}`);
 }
 
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 // semver 把空字串當成所有版本
 const isRange = (value) => isText(value) && semver.validRange(value) !== null;
@@ -172,7 +173,7 @@ function findVulnerabilities(version, advisories) {
 export async function scanNodeRuntime(image, bypasses) {
   const version = await readNodeVersion(image);
   await warnAboutBlindSpots(version);
-  const source = await readSource('node-security-wg', bypasses, readAdvisories);
+  const source = await readSource(sources.nodeSecurityWg, bypasses, readAdvisories);
   if (!source) return [];
   const { advisories } = source;
   console.log(`[gate] 映像 ${image} 的 Node 版本是 ${version}，比對了 ${advisories.length} 筆官方漏洞資料`);

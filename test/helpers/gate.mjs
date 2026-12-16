@@ -29,20 +29,26 @@ export function createProject(t, files) {
   return dir;
 }
 
-/** PATH 上只放替身，真實工具不會被意外執行。 */
-function installStubs(t, tools) {
+/** 建立替身，回傳它們的目錄。PATH 上只放這個目錄，真實工具不會被意外執行。tools 的格式見 runGate。 */
+export function installStubs(t, tools) {
   const dir = createTempDir(t);
   for (const [tool, responses] of Object.entries(tools)) {
     writeFileSync(join(dir, `${tool}.json`), JSON.stringify(responses));
     if (process.platform === 'win32') {
       writeFileSync(join(dir, `${tool}.cmd`), `@"${process.execPath}" "${stubPath}" "${dir}" ${tool} %*\r\n`);
-    } else {
-      const launcher = join(dir, tool);
-      writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${stubPath}" "${dir}" ${tool} "$@"\n`);
-      chmodSync(launcher, 0o755);
     }
+    // Windows 上給 Git Bash 執行的 script 使用
+    const launcher = join(dir, tool);
+    writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${stubPath}" "${dir}" ${tool} "$@"\n`);
+    chmodSync(launcher, 0o755);
   }
   return dir;
+}
+
+/** 替身收到的每次呼叫，格式見 runGate。 */
+export function readCalls(stubDir) {
+  const log = join(stubDir, 'calls.jsonl');
+  return existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
 }
 
 /**
@@ -63,7 +69,5 @@ export function runGate(t, { args, cwd, tools = {}, env: extraEnv = {} }) {
     encoding: 'utf8',
   });
   if (result.error) throw result.error;
-  const log = join(stubDir, 'calls.jsonl');
-  const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
-  return { code: result.status, output: result.stdout + result.stderr, calls };
+  return { code: result.status, output: result.stdout + result.stderr, calls: readCalls(stubDir) };
 }

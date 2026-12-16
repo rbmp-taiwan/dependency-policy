@@ -1,16 +1,14 @@
 // 資料源中斷時的繞過紀錄 gate-bypass.yaml（docs/adr/0001-dependency-policy.md §4）。所有入口共用。
 import { resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { isObject } from './is-object.mjs';
+import { sources } from './sources.mjs';
 import { loadTimedList } from './timed-list.mjs';
-
-const sources = ['npm-advisories', 'npm-signatures', 'trivy-db', 'node-security-wg'];
 
 /** 每個入口都要併進自己的 options。 */
 export const bypassOptions = {
   'bypass-file': { type: 'string', default: 'gate-bypass.yaml' },
 };
-
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function parse(text) {
   // 這個 parser 把沒加引號的日期讀成字串，所以加不加引號都一樣
@@ -33,7 +31,7 @@ export function loadBypasses(file) {
     title: '繞過紀錄',
     advice: '資料源已恢復就刪除這筆，還沒恢復就續期',
     fields: { source: 'source', reason: 'reason', owner: 'owner', added: 'added', expires: 'expires' },
-    choice: { field: 'source', values: sources },
+    choice: { field: 'source', values: Object.values(sources) },
     limit: () => ({ days: 3, subject: '繞過紀錄' }),
     parse,
   });

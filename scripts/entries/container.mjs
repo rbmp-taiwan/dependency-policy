@@ -6,6 +6,7 @@ import { GateFailure } from '../lib/gate-failure.mjs';
 import { issueTracker } from '../lib/issue-tracker.mjs';
 import { isServiceName, syncRescanIssue } from '../lib/rescan-issue.mjs';
 import { runtimes } from '../lib/runtimes.mjs';
+import { sources } from '../lib/sources.mjs';
 import { checkTrivyVersion, databaseReader, scanOsPackages } from '../lib/trivy.mjs';
 import { findException, trivyIgnoreList } from '../lists/trivyignore.mjs';
 
@@ -13,7 +14,7 @@ const describe = (finding) => `${finding.id}（${finding.severity}）：${findin
 
 async function scanOs(image, bypasses) {
   await checkTrivyVersion();
-  const database = await readSource('trivy-db', bypasses, databaseReader());
+  const database = await readSource(sources.trivyDb, bypasses, databaseReader());
   return database ? scanOsPackages(image) : [];
 }
 
@@ -91,6 +92,6 @@ export const containerEntry = {
     // 沒有完整的結果就不能更新 issue，否則沒掃到的會變成已修補
     if (results.some(({ failure }) => failure !== undefined)) throw new GateFailure(`重掃沒有完成，issue 沒有更新。\n${problems.join('\n')}`);
     for (const problem of problems) console.log(`[gate] ${problem}`);
-    return syncRescanIssue({ ...rescan, image, findings: results.flatMap(({ findings }) => findings) });
+    return syncRescanIssue({ ...rescan, image, scopes: checks.map(({ scope }) => scope), findings: results.flatMap(({ findings }) => findings) });
   },
 };

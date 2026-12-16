@@ -1,7 +1,6 @@
 import { parseDocument } from 'yaml';
+import { isObject } from '../lib/is-object.mjs';
 import { runtimes } from '../lib/runtimes.mjs';
-
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // Trivy 會默默略過不認得的欄位。把 purls 打錯就會變成放行所有套件，所以這裡一律擋下
 const knownFields = ['id', 'statement', 'severity', 'added', 'expired_at', 'purls'];

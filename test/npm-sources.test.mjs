@@ -141,6 +141,43 @@ for (const [source, { args, outage, finding, failure, unavailable, undetermined 
   }
 }
 
+const pack = ['pack', '--json'];
+
+// npm-signatures 的另一半：registry 上每個套件的內容
+test('讀不到 registry 上的套件內容時重試，仍讀不到就擋下，可以用 npm-signatures 的紀錄繞過', (t) => {
+  const outage = { args: pack, ...sources['npm-signatures'].outage };
+  const recovered = run(t, { responses: [{ ...outage, times: 2 }] });
+  assert.equal(recovered.code, 0, recovered.output);
+  assert.equal(callsTo(recovered, pack).length, 3);
+
+  const blocked = run(t, { responses: [outage] });
+  assert.equal(blocked.code, 1, blocked.output);
+  assert.match(blocked.output, /擋下：.*npm-signatures.*503/);
+  assert.equal(callsTo(blocked, pack).length, 4);
+
+  const bypassed = run(t, { responses: [outage], bypass: bypassYaml(record('npm-signatures')) });
+  assert.equal(bypassed.code, 0, bypassed.output);
+  assert.match(bypassed.output, /繞過資料源 npm-signatures/);
+});
+
+for (const [name, response] of Object.entries({
+  'HTTP 404': json({ error: { code: 'E404', summary: 'Not Found - GET https://registry.npmjs.org/lodash' } }),
+  沒有這個版本: json({ error: { code: 'ETARGET', summary: 'No matching version found for lodash@4.17.11.' } }),
+  沒有輸出: { code: 1 },
+  結果少了套件: { stdout: '[]' },
+  格式不同: { stdout: '[{"id":"lodash@4.17.11","integrity":"md5-x","shasum":"x"}]' },
+  'JSON null': { stdout: 'null' },
+})) {
+  test(`查詢 registry 上的套件內容：${name}時擋下並指出套件，不能繞過`, (t) => {
+    const result = run(t, { responses: [{ args: pack, ...response }], bypass: bypassYaml(record('npm-signatures')) });
+
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.output, /擋下：.*lodash/);
+    assert.doesNotMatch(result.output, /TypeError|Cannot read/);
+    assert.equal(callsTo(result, pack).length, 1);
+  });
+}
+
 test('繞過簽章驗證後，漏洞檢查照常執行', (t) => {
   const result = run(t, {
     responses: [{ args: ['audit', 'signatures'], ...sources['npm-signatures'].outage }],

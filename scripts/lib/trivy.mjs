@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GateFailure } from './gate-failure.mjs';
 import { readVersion, runTool } from './run-tool.mjs';
-import { testableMs } from './test-override.mjs';
+import { testableMs, testableTimeout } from './test-override.mjs';
 
 // 版本與 digest 只釘在 trivy.Dockerfile 一處
 const pinned = /^FROM \S+:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}$/m.exec(readFileSync(new URL('../trivy.Dockerfile', import.meta.url), 'utf8'));
@@ -20,7 +20,7 @@ const foundExitCode = 10;
 const databaseRepositories = ['mirror.gcr.io/aquasec/trivy-db:2', 'ghcr.io/aquasecurity/trivy-db:2'];
 
 // 連上但不回應時 Trivy 不會自己結束，--timeout 對下載也沒有作用。DB 約 150 MB，平常 10–20 秒下載完
-const downloadTimeoutMs = testableMs('GATE_TEST_TRIVY_TIMEOUT_MS', 3 * 60_000, '下載漏洞 DB 最多等待');
+const downloadTimeout = testableTimeout('GATE_TEST_TRIVY_TIMEOUT_MS', 3 * 60_000, '下載漏洞 DB 最多等待');
 const scanTimeoutMs = testableMs('GATE_TEST_TRIVY_TIMEOUT_MS', 10 * 60_000, '掃描最多等待');
 
 /**
@@ -53,18 +53,36 @@ export async function checkTrivyVersion() {
   if (version !== pinnedVersion) throw new GateFailure(`PATH 上的 trivy 版本是 ${version}，gate 釘住的是 ${pinnedVersion}。`);
 }
 
-/** 下載失敗，但原因在執行 gate 的機器上，例如磁碟已滿、快取目錄不能寫。Trivy 對這些情況用同一句開頭的訊息。 */
-const isLocalProblem = (stderr) => /: (mkdir|mkdirtemp|open|openfile|write|rename|remove|unlinkat|chmod) ([A-Z]:)?[/\\]|no space left on device|permission denied|read-only file system|failed to verify certificate/i.test(stderr);
+// 只列確定是資料源中斷的原因。Trivy 對本機的問題（磁碟已滿、快取目錄不能寫）、憑證錯誤、401 與 404 也用同一句開頭的訊息，
+// 所以沒列出的一律不算。registry 的回應有內容時，Trivy 只印其中的錯誤代碼，看不到 HTTP 狀態碼
+const outageReasons = [
+  /^(GET|HEAD) \S+: unexpected status code (5\d\d|429)\b/,
+  /^(GET|HEAD) \S+: (UNAVAILABLE|TOOMANYREQUESTS)\b/,
+  /(^|: )(no such host|server misbehaving|i\/o timeout|TLS handshake timeout|connection timed out|connection refused|connection reset by peer|broken pipe|network is unreachable|no route to host|(unexpected )?EOF)$/,
+  // 回應不是 JSON，例如代理伺服器的錯誤網頁
+  /^OCI layer error: invalid character .+ looking for beginning of value$/,
+];
+
+/** 取出 Trivy 列出的每一個下載失敗原因；試過兩個來源時可能不只一個。 */
+function downloadFailures(stderr) {
+  const listed = [...stderr.matchAll(/^\t\* (.+)$/gm)].map(([, reason]) => reason).filter((reason) => !reason.endsWith('occurred:'));
+  return listed.length > 0 ? listed : [...stderr.matchAll(/failed to download artifact from \S+: (.+)$/gm)].map(([, reason]) => reason);
+}
+
+function isOutage({ stderr }) {
+  const reasons = downloadFailures(stderr);
+  return reasons.length > 0 && reasons.every((reason) => outageReasons.some((pattern) => pattern.test(reason)));
+}
 
 /** 回傳給 readSource 使用的 read（資料源 trivy-db）：確認本機有最新的漏洞 DB，讀到時回傳空物件。 */
 export function databaseReader() {
   let repositories = databaseRepositories;
   return async () => {
-    const result = await runTrivy(['--download-db-only', '--no-progress', '--db-repository', repositories.join(',')], downloadTimeoutMs);
+    const result = await runTrivy(['--download-db-only', '--no-progress', '--db-repository', repositories.join(',')], downloadTimeout.ms);
     repositories = [...repositories.slice(1), repositories[0]];
     if (result.code === 0) return {};
-    const outage = result.timedOut || (result.stderr.includes('failed to download vulnerability DB') && !isLocalProblem(result.stderr));
-    if (outage) return { unavailable: describe(result) };
+    if (result.timedOut) return downloadTimeout.timedOut(describe(result));
+    if (isOutage(result)) return { unavailable: describe(result) };
     throw new GateFailure(`無法下載 Trivy 的漏洞 DB，而且無法確定是資料源中斷，所以不能繞過：${describe(result)}`);
   };
 }

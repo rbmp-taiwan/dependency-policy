@@ -10,7 +10,13 @@ const failed = (reason) => ({
   stderr: `2026-12-16T02:12:29Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from mirror.gcr.io/aquasec/trivy-db:2: ${reason}\n`,
 });
 const repositoryError = (reason) => failed(`OCI repository error: 1 error occurred:\n\t* ${reason}\n\n`);
-const outage = repositoryError('GET https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2: unexpected status code 503 Service Unavailable');
+// 5xx 與 429 這類暫時的錯誤，Trivy 會多包一層
+const temporaryError = (...reasons) => ({
+  code: 1,
+  stderr: `2026-12-16T07:19:39Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from any source: ${reasons.length} error occurred:\n${reasons.map((reason) => `\t* OCI repository error: 1 error occurred:\n\t* ${reason}\n`).join('')}\n\n\n\n`,
+});
+const manifest = 'GET https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2:';
+const outage = temporaryError('GET https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2: unexpected status code 503 Service Unavailable');
 
 const run = (t, { tool, bypass, args = [], files = {}, env }) => runGate(t, {
   args: ['container', '--image', 'app:latest', ...args],
@@ -96,7 +102,14 @@ test('繞過紀錄有問題時，在執行 Trivy 之前擋下', (t) => {
 });
 
 for (const [name, response] of Object.entries({
-  'HTTP 429': repositoryError('GET https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2: TOOMANYREQUESTS: rate limited'),
+  'HTTP 500': temporaryError(`${manifest} unexpected status code 500 Internal Server Error`),
+  'HTTP 503，內容是網頁': temporaryError(`${manifest} unexpected status code 503 Service Unavailable: <html>\n<h1>503</h1>\n</html>`),
+  'registry 回報暫停服務': temporaryError(`${manifest} UNAVAILABLE: service unavailable`),
+  'HTTP 429': temporaryError(`${manifest} TOOMANYREQUESTS: rate limited`),
+  兩個來源都中斷: temporaryError(`${manifest} TOOMANYREQUESTS: rate limited`, `${manifest} unexpected status code 502 Bad Gateway`),
+  'DNS 逾時': repositoryError('Get "https://mirror.gcr.io/v2/": dial tcp: lookup mirror.gcr.io on 127.0.0.11:53: read udp 10.0.0.1:5000->127.0.0.11:53: i/o timeout'),
+  連線後立刻中斷: repositoryError('Get "https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2": EOF'),
+  回應到一半中斷: repositoryError('unexpected EOF'),
   'DNS 失敗': repositoryError('Get "https://mirror.gcr.io/v2/": dial tcp: lookup mirror.gcr.io on 127.0.0.11:53: no such host'),
   連線被拒: repositoryError('Get "https://mirror.gcr.io/v2/": dial tcp [::1]:443: connect: connection refused'),
   下載到一半斷線: failed('oci download error: copy error: read tcp 10.0.0.1:5000->10.0.0.2:443: read: connection reset by peer'),
@@ -112,6 +125,16 @@ for (const [name, response] of Object.entries({
 
 const layer = 'oci download error: download error: failed to download /tmp/trivy-1/oci-download-2/db.tar.gz';
 for (const [name, response] of Object.entries({
+  'HTTP 401': repositoryError(`${manifest} UNAUTHORIZED: authentication required`),
+  'HTTP 401，沒有內容': repositoryError(`${manifest} unexpected status code 401 Unauthorized`),
+  'HTTP 403': repositoryError(`${manifest} DENIED: denied`),
+  'HTTP 404': repositoryError(`${manifest} MANIFEST_UNKNOWN: manifest unknown`),
+  'HTTP 404，沒有內容': repositoryError(`${manifest} unexpected status code 404 Not Found`),
+  'registry 的未知錯誤': temporaryError(`${manifest} UNKNOWN: internal error`),
+  一個來源中斷而另一個拒絕: temporaryError(`${manifest} TOOMANYREQUESTS: rate limited`, `${manifest} UNKNOWN: denied`),
+  錯誤內容裡提到中斷: repositoryError(`${manifest} DENIED: connection refused by policy`),
+  沒看過的錯誤: failed('something new happened'),
+  只說下載失敗: { code: 1, stderr: 'FATAL\tfailed to download vulnerability DB\n' },
   參數錯誤: { code: 1, stderr: 'FATAL\tFatal error\tflag error: unknown flag\n' },
   沒有輸出: { code: 1 },
   快取目錄不能寫: failed(`${layer}: mkdir /.cache: permission denied`),
@@ -139,14 +162,33 @@ test('trivy-db：下載卡住時中止並重試，成功後照常掃描', (t) =>
   assert.match(result.output, /GATE_TEST_TRIVY_TIMEOUT_MS/);
 });
 
-test('trivy-db：下載卡住算讀不到，沒有繞過紀錄時擋下', (t) => {
+// 正式的逾時，只是讓計時器走得比較快
+const realTimeout = { NODE_OPTIONS: `--import=${new URL('./helpers/fast-timers.mjs', import.meta.url).href}` };
+
+test('trivy-db：下載卡住算讀不到，可以繞過；沒有繞過紀錄時擋下', (t) => {
   // 前三次是一般的中斷，只讓最後一次卡住，測試才不會太慢
   const tool = { download: [{ ...outage, times: 3 }, { hang: true }] };
-  const blocked = run(t, { env: shortTimeout, tool });
+  const blocked = run(t, { env: realTimeout, tool });
 
   assert.equal(blocked.code, 1, blocked.output);
   assert.match(blocked.output, /擋下：.*trivy-db.*中止/);
-  assert.equal(run(t, { env: shortTimeout, tool, bypass: bypassed }).code, 0);
+  const result = run(t, { env: realTimeout, tool, bypass: bypassed });
+  assert.equal(result.code, 0, result.output);
+});
+
+test('trivy-db：任何一次因為縮短逾時而讀不到時，有繞過紀錄也擋下', (t) => {
+  for (const download of [[{ ...outage, times: 3 }, { hang: true }], [{ hang: true, times: 1 }, outage]]) {
+    const result = run(t, { env: shortTimeout, tool: { download }, bypass: bypassed });
+
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.output, /擋下：.*trivy-db.*GATE_TEST_TRIVY_TIMEOUT_MS.*不能繞過/);
+  }
+});
+
+test('trivy-db：縮短逾時但讀不到的原因和逾時無關時，照樣可以繞過', (t) => {
+  const result = run(t, { env: { GATE_TEST_TRIVY_TIMEOUT_MS: '60000' }, tool: { download: [outage] }, bypass: bypassed });
+
+  assert.equal(result.code, 0, result.output);
 });
 
 test('掃描卡住時中止並擋下，不能繞過', (t) => {

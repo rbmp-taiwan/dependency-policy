@@ -212,6 +212,88 @@ test('OS 套件與 runtime 的發現列在同一張 issue', async (t) => {
   assert.ok(!result.output.includes(token));
 });
 
+/** runtime 有 CVE-2026-2001 的重掃要另外傳入的選項。 */
+async function withRuntime(t, advisories = { 200: advisory(['CVE-2026-2001']) }) {
+  const { env } = await serveNodeData(t, { advisories: [securityWg(advisories)] });
+  return { args: ['--runtime', 'node'], tools: { docker: nodeImage('v24.23.0') }, env };
+}
+
+test('漏填 runtime 時保留先前的 runtime 發現與第一次發現日，不關閉 issue，並標明這次沒有檢查', async (t) => {
+  const tracker = new Tracker();
+  const runtime = await withRuntime(t);
+  tracker.rescan(t, { ...runtime, scan: [scanned(apt)] });
+  const [issue] = tracker.issues;
+  assert.doesNotMatch(issue.body, /沒有檢查/);
+
+  for (const day of [7, 14]) {
+    const result = tracker.rescan(t, { day });
+    assertPassed(result);
+    assert.match(result.output, /沒有檢查.*runtime/);
+    assert.equal(issue.state, 'OPEN');
+    assert.equal(row(issue, 'apt'), undefined);
+    assert.match(row(issue, 'node'), /high.*CVE-2026-2001.*24\.23\.0.*\^24\.24\.0/);
+    assert.ok(row(issue, 'node').includes(utcDay(30)) && row(issue, 'node').endsWith(`| ${utcDay(0)} |`), issue.body);
+    assert.match(issue.body, /沒有檢查.*runtime/);
+    assert.equal(issue.comments.length, 0);
+  }
+
+  // 補回參數後照常更新，不算新的發現
+  assertPassed(tracker.rescan(t, { ...runtime, day: 21 }));
+  assert.ok(row(issue, 'node').endsWith(`| ${utcDay(0)} |`));
+  assert.doesNotMatch(issue.body, /沒有檢查/);
+  assert.equal(issue.comments.length, 0);
+  assertPassed(tracker.rescan(t, { ...await withRuntime(t, {}), day: 28 }));
+  assert.equal(issue.state, 'CLOSED');
+});
+
+test('漏填 runtime 期間逾期時照樣提醒一次', async (t) => {
+  const tracker = new Tracker();
+  tracker.rescan(t, await withRuntime(t));
+  for (const day of [30, 37]) assertPassed(tracker.rescan(t, { day }));
+
+  assert.equal(tracker.issues[0].comments.length, 1);
+  assert.match(tracker.issues[0].comments[0], /逾期[^]*CVE-2026-2001/);
+});
+
+test('漏填 runtime，先前也沒有 runtime 的發現時，仍然不關閉 issue；已關閉的不重新開啟', async (t) => {
+  const tracker = new Tracker();
+  const clean = await withRuntime(t, {});
+  tracker.rescan(t, { ...clean, scan: [scanned(apt)] });
+  const [issue] = tracker.issues;
+  assertPassed(tracker.rescan(t, { day: 7 }));
+  assert.equal(issue.state, 'OPEN');
+  assert.match(issue.body, /沒有檢查.*runtime/);
+
+  assertPassed(tracker.rescan(t, { ...clean, day: 14 }));
+  assert.equal(issue.state, 'CLOSED');
+  const result = tracker.rescan(t, { day: 21 });
+  assertPassed(result);
+  assert.match(result.output, /沒有檢查.*runtime/);
+  assert.equal(issue.state, 'CLOSED');
+});
+
+test('漏填 runtime 時，有例外的 runtime 發現也保留第一次發現日', async (t) => {
+  const tracker = new Tracker();
+  const runtime = await withRuntime(t);
+  const files = ignore({ id: 'CVE-2026-2001', added: utcDay(7), expired_at: utcDay(20), purls: '[pkg:generic/node]' });
+  tracker.rescan(t, runtime);
+  tracker.rescan(t, { ...runtime, day: 7, files });
+  tracker.rescan(t, { day: 14, files });
+  assertPassed(tracker.rescan(t, { ...runtime, day: 21 }));
+
+  assert.equal(tracker.issues[0].state, 'OPEN');
+  assert.ok(row(tracker.issues[0], 'node').endsWith(`| ${utcDay(0)} |`));
+});
+
+test('一直沒有檢查 runtime 的服務，不標示沒有檢查，清空後照樣關閉', (t) => {
+  const tracker = new Tracker();
+  tracker.rescan(t, { scan: [scanned(apt)] });
+  const result = tracker.rescan(t, { day: 7 });
+
+  assert.doesNotMatch(result.output + tracker.issues[0].body, /沒有檢查/);
+  assert.equal(tracker.issues[0].state, 'CLOSED');
+});
+
 for (const [name, options] of [
   ['漏洞 DB', { download: [{ code: 1, stderr: 'FATAL failed to download vulnerability DB: 503\n' }] }],
   ['映像', { scan: [{ args: ['image'], code: 1, stderr: 'unable to find the specified image\n' }] }],
