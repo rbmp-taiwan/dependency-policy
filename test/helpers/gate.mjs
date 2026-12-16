@@ -1,11 +1,14 @@
 // 測試的唯一入口：以子行程執行 gate 命令列，外部工具換成 PATH 上的替身。
 // 測試只看結束碼、關鍵輸出與對外部工具的呼叫，不 import scripts/ 的任何模組。
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCalls } from './tool-calls.mjs';
+
+export { readCalls };
 
 const gatePath = fileURLToPath(new URL('../../scripts/gate.mjs', import.meta.url));
 const stubPath = fileURLToPath(new URL('./tool-stub.mjs', import.meta.url));
@@ -43,12 +46,6 @@ export function installStubs(t, tools) {
     chmodSync(launcher, 0o755);
   }
   return dir;
-}
-
-/** 替身收到的每次呼叫，格式見 runGate。 */
-export function readCalls(stubDir) {
-  const log = join(stubDir, 'calls.jsonl');
-  return existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
 }
 
 /**
