@@ -6,7 +6,7 @@ import { readSource, retryUnavailable } from '../lib/data-source.mjs';
 import { loadExceptions } from '../lib/exceptions.mjs';
 import { GateFailure } from '../lib/gate-failure.mjs';
 import { fromRegistry, readLockfile, rejectForeignContent, rejectUndeclaredSources } from '../lib/npm-lockfile.mjs';
-import { fetchFlags, publishedReader, readAdvisories, readSignatures } from '../lib/npm-sources.mjs';
+import { fetchFlags, publishedReader, probeAdvisories, readSignatures } from '../lib/npm-sources.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
 import { sources } from '../lib/sources.mjs';
 import { auditCiList } from '../lists/audit-ci.mjs';
@@ -127,7 +127,7 @@ export const npmEntry = {
     await checkContent(lockfile, bypasses, { cwd });
 
     // audit-ci 的輸出看不出讀不到的原因，所以 gate 先讀一次，確認讀得到再交給它判斷
-    const advisories = await readSource(sources.npmAdvisories, bypasses, () => readAdvisories(npmFlags, { cwd }));
-    if (advisories) await checkVulnerabilities(exceptions, { cwd });
+    const readable = await readSource(sources.npmAdvisories, bypasses, () => probeAdvisories(npmFlags, { cwd }));
+    if (readable) await checkVulnerabilities(exceptions, { cwd });
   },
 };

@@ -32,8 +32,8 @@ function isAdvisoryOutage({ message, statusCode }) {
   return statusCode === undefined ? unreachable.test(message) : statusCode >= 500 || statusCode === 429;
 }
 
-/** npm-advisories。讀到時回傳空物件：只確認讀得到，有沒有漏洞由 audit-ci 判斷。 */
-export async function readAdvisories(flags, { cwd }) {
+/** npm-advisories：只確認讀得到，讀得到時回傳空物件。有沒有漏洞由 audit-ci 判斷。 */
+export async function probeAdvisories(flags, { cwd }) {
   const { report, description } = await runNpmJson(['audit', '--json', ...flags, ...fetchFlags], { cwd });
   if (report?.auditReportVersion === 2 && isObject(report.vulnerabilities)) return {};
   if (report && isAdvisoryOutage(report)) return { unavailable: description };
