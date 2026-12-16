@@ -150,7 +150,7 @@ test('purls 可以列出多個套件，任何一個相符就放行', (t) => {
 });
 
 test('標明 pkg:generic 的條目屬於 runtime，不會放行 OS 套件', (t) => {
-  for (const purl of ['pkg:generic/node', 'pkg:Generic/node', 'pkg:generic/apt']) {
+  for (const purl of ['pkg:generic/node', 'pkg:Generic/node', 'pkg:generic/node@24.23.0']) {
     assertStillBlocked(runWith(t, allow(exception({ purls: `[${purl}]` }))), 'apt', 'libstdc++6');
   }
 });
@@ -163,6 +163,11 @@ for (const [name, overrides, pattern] of [
   ['purls 裡有不是 purl 的值', { purls: '[apt]' }, /apt.*purl/],
   ['purls 缺少套件名稱', { purls: '["pkg:generic/"]' }, /purl/],
   ['purls 的編碼有誤', { purls: '["pkg:deb/debian/%zz"]' }, /purl/],
+  // 名稱不認得的條目不會套用到任何檢查，作者卻以為已經放行
+  ['runtime 的名稱打錯', { purls: '[pkg:generic/nodejs]' }, /nodejs.*pkg:generic\/node/],
+  ['runtime 名稱的大小寫不同', { purls: '[pkg:generic/Node]' }, /Node.*pkg:generic\/node/],
+  ['runtime 名稱多了一層', { purls: '[pkg:generic/nodejs/node]' }, /nodejs\/node.*pkg:generic\/node/],
+  ['其中一個 runtime 的名稱打錯', { purls: '[pkg:generic/node, pkg:generic/nod]' }, /pkg:generic\/nod」/],
   // 打錯或 gate 不支援的限制條件如果被略過，放行範圍會比作者以為的大
   ['欄位名稱打錯', { purl: '[pkg:generic/node]' }, /不認得.*purl/],
   ['用 paths 限制範圍', { paths: '[usr/lib]' }, /不認得.*paths/],

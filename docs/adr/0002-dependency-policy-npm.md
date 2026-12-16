@@ -102,9 +102,17 @@ npm install <pkg>@<ver> --min-release-age-exclude=<pkg>
 - **Node runtime 檢查**：
   - Trivy 和 OSV-Scanner 都偵測不到 tarball 安裝的 Node，所以另外自寫一步檢查。
   - 做法：在 build 出的映像裡執行 `node -p process.version`，比對 `nodejs/security-wg` 的 `vuln/core/*.json` 逐筆檔案。
-    - 嚴重度用 Node 官方的 `severity`，high 以上就擋。
+    - 讀版本時覆寫映像的 entrypoint，依序試 PATH 上的 `node` 與 distroless 的 `/nodejs/bin/node`，採用第一個找到的。映像裡有多個 Node 時，其他的不檢查。
+    - 找不到 Node，或版本不是正式版（例如 nightly）時擋下。測試版不符合官方資料的版本範圍，比對結果一定是沒有漏洞。
+    - 受影響是指符合 `vulnerable` 而且不符合 `patched`。只採用 `affectedEnvironments` 包含 `all` 或 `linux` 的資料，其他平台的漏洞不影響容器。
+    - 嚴重度用 Node 官方的 `severity`，high 以上就擋。`unknown` 與不認得的值視為 high，例外也填 `high`。
     - 套用 `.trivyignore.yaml` 裡 `pkg:generic/node` 的例外；沒有 CVE 的條目用 `NSWG-COR-<n>` 當 ID。
-    - 資料源的 `source` 名稱是 `node-security-wg`。
+    - 資料源的 `source` 名稱是 `node-security-wg`。一次下載整個 repo 的壓縮檔，因為 GitHub API 對匿名請求的次數限制很低。
+    - 下載後檢查資料是否完整：筆數少於 200，或任何一筆缺少比對需要的欄位、版本範圍無法解析，就擋下。這代表資料的格式改了，不是讀不到，所以不能繞過。
+  - **已知的限制：下面兩種情況，有漏洞的 Node 會通過。** v1 只印警告，不擋部署：
+    - **官方資料落後。** 漏洞資料要等人合併，2026 年的安全版有兩次分別晚了 15 天與 28 天。同一個 major 在 nodejs.org 的版本清單（`dist/index.json`）已有更新的安全版時印出警告。那份清單沒有 CVE 與嚴重度，無法判斷要不要擋，也無法列例外。
+    - **版本已停止支援（EOL）。** 新漏洞的資料只列當時還在支援的 major，所以停止支援的版本查到的漏洞會越來越少，甚至是 0 筆。停止支援的日期取自 `nodejs/Release` 的 `schedule.json`，這是 Node Release 團隊維護的時程正本；到期或不在時程裡就印出警告。
+    - 這兩份資料只用來警告，讀不到或格式不符時印出「無法確認」，不重試、不擋部署，也不需要繞過紀錄。
   - 不用 `vuln/core/index.json`，也不用依賴它的 `is-my-node-vulnerable`。這份索引要人工合併才會更新，曾落後兩個月。
   - 不為了 Node 一個套件加 Grype：它大約晚一週，嚴重度也和 Node 官方的評級不同。
   - Trivy 日後如果能偵測 tarball 安裝的 Node（aquasecurity/trivy#10951、#11646），`pkg:generic/node` 的條目可以直接沿用。

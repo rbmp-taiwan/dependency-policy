@@ -1,4 +1,5 @@
 import { parseDocument } from 'yaml';
+import { runtimes } from '../lib/runtimes.mjs';
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -36,9 +37,13 @@ function readPurls(purls) {
   if (!Array.isArray(purls) || purls.length === 0) return { problems: ['purls 要是陣列，而且至少有一個；不限定套件就整個拿掉'] };
   const parsed = purls.map((purl) => (typeof purl === 'string' ? parsePurl(purl) : null));
   const problems = purls.filter((_, i) => parsed[i] === null).map((purl) => `purls 裡的「${purl}」不是合法的 purl，格式例如 pkg:deb/debian/apt`);
-  const runtimes = parsed.filter((purl) => purl?.type === 'generic').length;
-  if (runtimes > 0 && runtimes < parsed.length) problems.push('同一筆不能同時放行 runtime（pkg:generic/…）與 OS 套件，請分成兩筆');
-  return { problems, parsed, scope: runtimes > 0 ? 'runtime' : 'os' };
+  const isRuntime = (purl) => purl?.type === 'generic';
+  // 名稱打錯的條目不會套用到任何檢查，作者卻會以為已經放行
+  problems.push(...purls.filter((_, i) => isRuntime(parsed[i]) && !Object.hasOwn(runtimes, parsed[i].path))
+    .map((purl) => `purls 裡的「${purl}」不是支援的 runtime，可以用的是 ${Object.keys(runtimes).map((name) => `pkg:generic/${name}`).join('、')}`));
+  const runtimeCount = parsed.filter(isRuntime).length;
+  if (runtimeCount > 0 && runtimeCount < parsed.length) problems.push('同一筆不能同時放行 runtime（pkg:generic/…）與 OS 套件，請分成兩筆');
+  return { problems, parsed, scope: runtimeCount > 0 ? 'runtime' : 'os' };
 }
 
 /** node 是 expired_at 在 YAML 裡的節點；解析後的值都是字串，看不出有沒有加引號。 */

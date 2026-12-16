@@ -1,7 +1,8 @@
 // 測試的唯一入口：以子行程執行 gate 命令列，外部工具換成 PATH 上的替身。
 // 測試只看結束碼、關鍵輸出與對外部工具的呼叫，不 import scripts/ 的任何模組。
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,8 @@ const stubPath = fileURLToPath(new URL('./tool-stub.mjs', import.meta.url));
 function createTempDir(t) {
   // realpath：macOS 的暫存目錄是 symlink，Windows 可能是 8.3 短檔名，會和子行程回報的 cwd 對不上
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'gate-test-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  // 剛被中止的替身可能還佔著目錄。Node 22 的 rmSync 在 Windows 上遇到這種情況不會重試
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
 
