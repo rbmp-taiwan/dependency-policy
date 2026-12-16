@@ -21,6 +21,8 @@
 3. `npm audit signatures`
 4. `audit-ci`（版本釘住，門檻 high）。gate 自己讀取並驗證 `audit-ci.jsonc` 後，只把有效的 ID 交給 audit-ci；檔案裡的其他設定一律不採用，所以專案無法用它放寬 gate
 
+**入口使用的 npm**：入口自帶，版本和 audit-ci 一樣釘在中央 repo 的 `package.json`，不用 runner 預裝或呼叫端的 npm，因為太舊會不符第 3 節的下限。action 不改變呼叫端後續步驟的 npm。Node 則用 runner 或呼叫端現有的，需要 22.9 以上。
+
 **沒有依賴的專案**：lockfile 裡除了專案自己與它的 workspace，沒有任何套件時，略過步驟 3，因為 `npm audit signatures` 在這種專案會以失敗結束。只依 lockfile 的內容判斷，不看 npm 的訊息：依賴沒裝好時，npm 也會印出類似的訊息。其他步驟照常執行，包括驗證例外清單與繞過紀錄。
 
 **不受 npm 設定影響**：下列設定寫在 `.npmrc` 或環境變數時，npm 會少查依賴，或完全不查卻回報沒有漏洞。步驟 2–4 都用命令列參數蓋過（`audit-ci` 用 `extra-args` 轉交）：
