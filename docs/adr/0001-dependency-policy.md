@@ -55,7 +55,8 @@
 
 - 同一個漏洞只會出現在一份清單裡。
 - runtime 的條目放在 `.trivyignore.yaml`，不另開清單：驗證腳本不用多支援一種格式，而且 Trivy 日後如果能偵測這些 runtime，條目可以直接沿用。
-- Trivy 用 `--pkg-types os` 執行，所以 Trivy 本身只會比對到 OS 套件；`pkg:generic/<runtime>` 的條目由 runtime 檢查讀取。
+- 比對由 gate 自己做，不把這份檔案交給 Trivy。`pkg:generic/<runtime>` 的條目只給 runtime 檢查用，不會放行 OS 套件；其他條目只用在 OS 套件，不會放行 runtime。
+- OS 的條目不寫 `purls` 時，放行該 ID 影響的所有 OS 套件；寫了就只放行相符的套件，例如 `purls: [pkg:deb/debian/apt]`。比對方式和 Trivy 相同，沒寫版本就不限版本。
 
 **每筆例外的必填欄位**（每個清單用自己格式的欄位名稱，對應寫在定義它的地方）：
 
@@ -65,7 +66,7 @@
 | 理由 | `statement` |
 | 嚴重度 | `severity`（`high`／`critical`） |
 | 起算日 | `added` |
-| 到期日 | `expired_at`（YAML 日期，**不加引號**；加了引號會讓 Trivy 整個掃描中止） |
+| 到期日 | `expired_at`（YAML 日期，**不加引號**；加了引號的話，直接用 Trivy 讀這份檔案時會整個中止） |
 
 嚴重度由加例外的人自己填，不連網核對。
 
@@ -76,6 +77,7 @@
 - 起算日在未來，否則等於拿到比時限更長的放行。容許到 UTC 的明天，因為維護者的時區可能比 UTC 早；
 - 到期日超過「起算日 + 時限」（critical 7 天、high 30 天）；
 - 有例外已經過期。這是為了逼人刪除或續期，不讓失效的條目留在檔案裡。只有每週重掃不因此失敗（第 9 節）；
+- `.trivyignore.yaml` 的 `expired_at` 加了引號；`purls` 格式不對，或同一筆同時列出 runtime 與 OS 套件；有上表與 `purls` 以外的欄位。打錯的欄位如果被略過，放行範圍會比作者以為的大；
 - 生態系 ADR 另外列出的格式檢查。
 
 **續期**：只在上游還沒出修補時才續期。
@@ -100,7 +102,13 @@
   2. 生態系 ADR 定義的步驟
 - **`container` 入口**：對一個已經 build 好、還沒 push 的映像依序執行：
   1. 驗證 `.trivyignore.yaml` 與 `gate-bypass.yaml`
-  2. Trivy（映像釘 digest，`--pkg-types os --ignore-unfixed --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml`）
+  2. Trivy（釘版本與 digest）：
+     - 先用 `--download-db-only` 下載漏洞 DB，再用 `--skip-db-update` 掃描。只有前者失敗才算讀不到 `trivy-db`；掃描失敗一律不能繞過。
+     - 下載卡住時 Trivy 不會自己結束，所以 gate 計時，逾時就強制中止，算讀不到。
+     - 掃描用 `--pkg-types os --ignore-unfixed --severity HIGH,CRITICAL --image-src docker --exit-code 10`，只看 Docker daemon 上的映像。Trivy 預設有漏洞也以 0 結束，自己出錯則是 1，所以要指定別的結束碼才分得開。
+     - gate 讀 JSON 報告，自己套用 `.trivyignore.yaml` 的例外，剩下任何一筆就擋下。
+     - 專案的 `trivy.yaml`、`.trivyignore` 與 `TRIVY_*` 環境變數都不採用，它們能讓有漏洞的映像回報 0 筆。
+     - 映像裡找不到 OS 套件（例如 `FROM scratch`、Trivy 不支援的 OS）時擋下，因為 Trivy 這時照樣回報沒有漏洞。OS 已停止支援時只印警告。
   3. runtime 檢查（第 8 節）
 
 **各管道插入的方式**（每條管道都要在部署步驟之前）：
@@ -201,7 +209,7 @@
   - 換基底要和 gate 同時上線。
 - **Trivy**：
   - 只掃 OS 套件（`--pkg-types os --ignore-unfixed`）。依賴由各生態系入口負責；打包進 bundle 的依賴 Trivy 也看不到。
-  - Trivy 在 2026-03 發生過供應鏈事件（GHSA-69fq-xp46-6x23），所以映像一律釘 digest，Action 一律釘 commit SHA。
+  - Trivy 在 2026-03 發生過供應鏈事件（GHSA-69fq-xp46-6x23），所以映像一律釘 digest，Action 一律釘 commit SHA。版本與 digest 只寫在 `scripts/trivy.Dockerfile`，gate 執行前會檢查 Trivy 的版本和它一致。
 - **runtime 檢查**：Trivy 偵測不到用 tarball 安裝的語言 runtime 時，由生態系 ADR 定義一步自寫的檢查：
   - 在 build 出的映像裡讀出 runtime 版本，比對該 runtime 官方的漏洞資料，high 以上就擋。
   - 套用 `.trivyignore.yaml` 裡 `pkg:generic/<runtime>` 的例外。

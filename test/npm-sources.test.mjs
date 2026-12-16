@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createProject, runGate } from './helpers/gate.mjs';
 import { auditCi, auditReport, npm, npmProject, steps } from './helpers/npm-tools.mjs';
-
-const utcDay = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+import { bypassRecord as record, utcDay, yamlRecords as bypassYaml } from './helpers/records.mjs';
 
 const json = (value) => ({ stdout: JSON.stringify(value), code: 1 });
 
@@ -59,22 +58,6 @@ const sources = {
     },
   },
 };
-
-const record = (source, overrides = {}) => ({
-  source,
-  reason: '資料源中斷，要部署緊急修正',
-  owner: 'maintainer',
-  added: utcDay(0),
-  expires: utcDay(3),
-  ...overrides,
-});
-
-/** 寫成 YAML；日期不加引號，和維護者手寫的一樣。 */
-const bypassYaml = (...records) => records
-  .map((fields) => Object.entries(fields)
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value], i) => `${i === 0 ? '- ' : '  '}${key}: ${value}\n`).join(''))
-  .join('');
 
 /** responses 是 npm 替身的覆寫；bypass 是 gate-bypass.yaml 的內容，undefined 表示沒有這個檔案。 */
 function run(t, { responses = [], auditCiResponses = [], bypass, args = [], files = {}, env }) {

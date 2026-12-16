@@ -1,13 +1,12 @@
 // 讀取外部資料源的共用流程（docs/adr/0001-dependency-policy.md §4）：重試 → 繞過紀錄 → 擋下。
 import { setTimeout as sleep } from 'node:timers/promises';
 import { GateFailure } from './gate-failure.mjs';
+import { testableMs } from './test-override.mjs';
 
 const attempts = 4;
 
-// 只供測試縮短等待，不是對外介面。次數不能改，所以無法用來跳過讀取或檢查
-const override = process.env.GATE_TEST_RETRY_DELAY_MS;
-const firstDelayMs = /^\d{1,6}$/.test(override ?? '') ? Number(override) : 5000;
-if (override !== undefined) console.log(`[gate] 測試用的覆寫生效：GATE_TEST_RETRY_DELAY_MS=${override}，第一次重試前等待 ${firstDelayMs} 毫秒`);
+// 次數不能改，所以覆寫等待時間無法用來跳過讀取或檢查
+const firstDelayMs = testableMs('GATE_TEST_RETRY_DELAY_MS', 5000, '第一次重試前等待');
 
 /**
  * 執行 read，回傳 { unavailable: 原因 } 時以指數退避重試；其他回傳值原樣傳回。
