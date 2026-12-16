@@ -276,6 +276,8 @@
 - **建立前提**：org 的成員權限要允許建立公開 repo 和公開套件，由 org admin 確認；不允許時由 admin 建立。
 - **gate 映像**：
   - 由中央 repo 的 Actions 在打 tag 時 build，用 `GITHUB_TOKEN` 推到 `ghcr.io/rbmp-taiwan/dependency-policy-gate`，並設成公開。
+  - 推送之前，映像自己也要通過 `container` gate（包含 Node runtime 檢查）。
+  - 已經發布的版本不覆寫；無法確認版本是否存在時不推送。
   - 一個映像包含所有入口，以子命令區分。
   - 各專案以 `:vX.Y.Z@sha256:…` 引用。
   - Cloud Build 如果無法匿名拉取 GHCR，改用 Artifact Registry 的 remote repository 代理。
