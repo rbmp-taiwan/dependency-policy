@@ -28,17 +28,19 @@
 | 停用其他途徑 | 手動清單，合併之後 | VM 的定時更新或手動 `git pull` 會繞過 gate。負責人：VM 管理者 |
 | VM 的 remote 能 fetch | 手動清單，合併之前 | 只在 VM 原本不是用 `git pull` 取得程式碼、改成 `git fetch` 時需要 |
 
-**VM 部署 `github.sha`**：`git pull` 取得的是分支當下最新的 commit，可能比 gate 檢查過的還新。換成：
+**VM 部署 `github.sha`**：`git pull` 取得的是分支當下最新的 commit，可能比 gate 檢查過的還新。SSH 執行的指令改成以這幾行開頭：
 
 ```sh
 set -eu
+cd __APP_DIR__
 git fetch origin "$SHA"
 git checkout --detach "$SHA"
 ```
 
-- `$SHA` 由 workflow 傳入 `github.sha`，傳法照既有的 SSH 方式。用第三方 SSH action 時，直接在 `script` 裡寫 `${{ github.sha }}`。
+- `$SHA` 由 workflow 傳入 `github.sha`，第三方 SSH action：在 `script` 裡直接寫 `${{ github.sha }}`。`ssh` 指令：照 `deploy-vm.yml` 用 `bash -s -- "$GITHUB_SHA"` 加 heredoc，在 VM 上以 `$1` 取得。
 - `set -eu` 不能省：取出 commit 失敗時要停下來，不能繼續重啟舊版。
-- 腳本在 repo 裡：把這三行放在 workflow 的 SSH 指令裡，再執行腳本，並從腳本拿掉 `git pull`。
+- 腳本在 repo 裡：這幾行放在 workflow 的 SSH 指令裡，接著執行腳本，並從腳本拿掉 `git pull`。腳本自己也要有 `set -e`，外層的設定管不到它，否則 `npm ci` 失敗後仍會重啟服務並回報成功。
 - 腳本在 VM 上：workflow 同樣改，另外在手動清單加「從 VM 上的腳本移除 `git pull`」，合併之前完成，負責人是 VM 管理者。
+- 有 `workflow_dispatch` 時，在計畫裡說明行為改變：手動觸發會部署當時選的分支，不再固定是部署分支。
 - 由 runner 傳檔案過去：傳的就是 checkout 的內容，不用改。
 - 部署後 VM 的 repo 會停在 detached HEAD，這是正常的。VM 上改過的檔案會讓 checkout 失敗，在計畫裡提醒維護者先清掉。

@@ -17,7 +17,7 @@
 
 - **workflow**：改用 Node 24，或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
 - **部署主機**：手動清單，**合併之前**升級 npm 或 Node，否則合併後的第一次部署會失敗。
-- **本機**：請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。手動清單加一項，**合併之前**通知其他開發者。
+- **本機**：不符合時，請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。手動清單加一項，**合併之前**通知其他開發者。
 
 ## 元件
 
@@ -34,7 +34,7 @@
 | 7. PR 步驟 | 引用 | `templates/npm/pr-steps.yml`，由共通元件的 PR workflow 使用 |
 | 8. pre-push | 複製，選用 | 見下方 |
 
-寫完前四項後，在每個 lockfile 目錄執行 `npm ci`，確認新設定下仍然裝得起來。
+寫完前四項後，在每個 lockfile 目錄執行 `npm ci`，確認新設定下仍然裝得起來。npm 指令會重新排版 `package.json`，依賴也會照字母排序；除此之外的 diff 都要在計畫裡。
 
 **代入值**：
 
@@ -49,11 +49,12 @@
 - 這台電腦沒有安裝的（例如 macOS 專用的 `fsevents`），指令會回報 `ENOMATCH`，直接在 `package.json` 寫 `"<套件>": false` 或 `true`。
 - `approve` 預設釘住版本，例如 `"esbuild@0.25.12": true`。這個套件每次升級都要重新核准，升級 PR 在那之前會紅燈。維護者寧可不釘版本時，改用 `--no-allow-scripts-pin`。在計畫裡說明這個取捨；能拒絕的就拒絕，`deny` 不受版本影響。
 
-**pre-push**（維護者要安裝時）：
+**pre-push**（維護者要安裝時）：既有的 hook 怎麼處理，先看 [components.md](../components.md#元件)；第 1 步只用在專案沒有任何 hook 工具、也沒有設定 `core.hooksPath` 時。
 
-1. 沒有 husky 時：`npm install --save-dev husky`（專案的依賴都寫死版本時加 `--save-exact`），並在 `scripts` 加 `"prepare": "husky || true"`。`|| true` 是必要的：部署主機用 `npm ci --omit=dev` 時沒有 husky，少了它安裝會失敗。已有 `prepare` 時接在後面。`package.json` 不在 repo 根目錄時，先 `cd` 回根目錄，再執行 `husky <目錄>/.husky`。
-2. 把 `templates/npm/pre-push.sh` 寫進 `.husky/pre-push`，已有內容時附加在最後。
-3. 執行一次 `npm run prepare`。步驟 5 處理完漏洞後，再用 `sh` 執行這個 hook，確認以 0 結束。
+1. `npm install --save-dev husky`（專案的依賴都寫死版本時加 `--save-exact`），並在 `scripts` 加 `"prepare": "husky || true"`。`|| true` 是必要的：部署主機用 `npm ci --omit=dev` 時沒有 husky，少了它安裝會失敗。已有 `prepare` 時接在後面。`package.json` 不在 repo 根目錄時，先 `cd` 回根目錄，再執行 `husky <目錄>/.husky`。
+2. 把 `templates/npm/pre-push.sh` 寫進 pre-push（husky 是 `.husky/pre-push`）。
+3. 有 husky 時執行一次 `npm run prepare`。用 `core.hooksPath` 的專案，hook 在 git 裡要是可執行的（`git ls-files -s` 顯示 `100755`），不是就請維護者 commit 時加上 `git update-index --chmod=+x`，否則 macOS 與 Linux 會略過它。
+4. 步驟 5 處理完漏洞後，再用 `sh` 執行這個 hook，確認以 0 結束。
 
 ### 本機跑 gate
 

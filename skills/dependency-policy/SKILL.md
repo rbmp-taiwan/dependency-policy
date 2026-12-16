@@ -19,15 +19,15 @@ metadata:
 - **偏離**：和通用規則不同、或維護者拒絕的項目，一律附原因。
 - **範本**：生態系在 `references/ecosystems/` 有參考檔，就是有範本。
 
-**尚未支援**：任何一份參考檔寫著「尚未支援」，就代表這個版本無法導入這個專案。把 repo 裡看得到的項目偵測完，一次告知維護者所有尚未支援的項目與所在檔案，然後結束，專案維持原樣。
+**尚未支援**：任何一份參考檔寫著「尚未支援」，就代表這個版本無法導入這個專案。這時只要繼續查完 repo 裡看得到的生態系、Dockerfile、管道與 remote，不必再問維護者，一次告知他所有尚未支援的項目、在專案的哪裡，然後結束，專案維持原樣。
 
 **遠端唯讀**：commit、push 與遠端設定都留給維護者，`gh`、`gcloud` 等工具只用來查詢。唯一的例外是步驟 6 經維護者同意後開的追蹤 issue。
 
 ## 0. 判斷分支
 
-記下 `git status --short`，之後用來分辨哪些變動是這次寫入的。
+記下 `git status --short -uall`，之後用來分辨哪些變動是這次寫入的。
 
-在 git 追蹤的檔案裡（排除 `.agents/`、`.claude/`）搜尋三種引用：`rbmp-taiwan/dependency-policy/`（action）、`github>rbmp-taiwan/dependency-policy`（preset）、`dependency-policy-gate`（gate 映像）。
+在 `git ls-files --cached --others --exclude-standard` 的檔案裡（排除 `.agents/`、`.claude/`）搜尋三種引用：`rbmp-taiwan/dependency-policy/`（action）、`github>rbmp-taiwan/dependency-policy`（preset）、`dependency-policy-gate`（gate 映像）。
 
 - 都沒有：首次導入，進步驟 1。
 - 有任何一處：讀 [references/rerun.md](references/rerun.md)。
@@ -46,7 +46,7 @@ metadata:
 
 1. **偵測結果**：步驟 1 的每一項。
 2. **會寫入的檔案**：逐檔寫出新增的內容或修改的差異，每項編號，維護者才能逐項拒絕。
-3. **手動清單**：每項標明負責人，以及要在「合併」之前或之後完成。直接 push 的專案，合併指的是 push 到部署分支。
+3. **手動清單**：每項標明負責人，以及要在「合併」之前或之後完成。「合併」指導入的變更第一次進入部署分支，直接 push 的專案就是那次 push。
 4. **偏離**：每項附原因。
 5. **首次掃描**：步驟 5 會跑哪些 gate；跑不起來的標明「首次掃描未完成」。一併說明處理漏洞時還可能改到哪些檔案。
 
@@ -62,7 +62,7 @@ metadata:
 
 照確認過的計畫寫入工作目錄。範本在 `templates/`，代入值的取得方式在 [references/components.md](references/components.md#代入值)，版本、SHA 與 digest 一律實際查詢。範本裡寫給 skill 看的註解，改寫成適合這個專案的說明或刪除。
 
-**完成條件**：計畫第 2 部分的檔案都已寫入（導入 ADR 留到步驟 6）；和步驟 0 的紀錄相比，`git status --short` 只多了計畫裡的檔案；寫入的檔案裡沒有剩下任何 `__名稱__`。
+**完成條件**：計畫第 2 部分的檔案都已寫入（導入 ADR 留到步驟 6）；和步驟 0 的紀錄相比，`git status --short -uall` 只多了計畫裡的檔案；寫入的檔案裡沒有剩下任何 `__名稱__`。
 
 ## 5. 本機跑 gate
 

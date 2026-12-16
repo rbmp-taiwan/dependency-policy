@@ -8,7 +8,7 @@
 |---|---|---|---|
 | Renovate 設定 | 複製外殼、引用 preset | 全部 | `templates/common/renovate.template.json` 寫成 `renovate.json`，規則見下方「Renovate」 |
 | PR workflow | 複製外殼、引用 action | 全部 | `templates/common/pr.yml` 寫成 `.github/workflows/dependency-policy.yml`，規則見下方「PR workflow」 |
-| pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。附加在既有 hook 的最後，原本的內容保留。專案用別的 hook 工具時照那個工具加，並記為偏離 |
+| pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。已有 pre-push 時保留原本的內容，加在它**成功結束之前**：結尾若是 `exit 0` 或 `exec`，加在那一行前面，否則永遠不會執行。專案用別的 hook 工具或自己的 `core.hooksPath` 時，照那個方式加，不安裝新工具，並記為偏離 |
 | 導入 ADR | 複製 | 全部 | `templates/common/adoption-adr.md`，步驟 6 寫入 |
 | 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR。維護者要保留時，手動清單加一項「決定何時移除」 |
 | `gate-bypass.yaml` | 不寫入 | — | 只在資料源中斷時由維護者手寫。計畫不列，導入 ADR 的範本已附上寫法的連結 |
@@ -18,8 +18,8 @@
 ## Renovate
 
 - 專案已有 Renovate 設定時改那一份：`extends` 加入中央 preset，並逐項列出和 preset 衝突的既有設定，由維護者決定移除或記為偏離。
-- `__DEV_BRANCH__` 是維護者回答的開發分支。Renovate 只讀**預設分支**上的設定，所以開發分支不是預設分支時，手動清單加一項「把 `renovate.json` 也合併到預設分支」。
-- **自動合併至少要有一項驗證指令在 PR workflow 裡**（型別檢查、測試、build 任一）。一項都沒有、或維護者拒絕了 PR workflow 時，加上 `"automerge": false`，並在計畫與導入 ADR 寫明原因。
+- `__DEV_BRANCH__` 是維護者回答的開發分支。Renovate 只讀**預設分支**上的設定，所以開發分支不是預設分支時，手動清單加一項「確認 `renovate.json` 已進入預設分支」，合併之後，負責人是維護者。
+- **自動合併至少要有一項驗證指令在 PR workflow 裡**（型別檢查、測試、build 任一）。一項都沒有、或維護者拒絕了 PR workflow 時，在最上層加 `"automerge": false`（會關掉 preset 的所有自動合併），並在計畫與導入 ADR 寫明原因。
 
 ## PR workflow
 
@@ -31,7 +31,7 @@
 
 ## 代入值
 
-範本裡的 `__名稱__` 在寫入時代入；計畫裡寫出查到的版本，SHA 可以先寫成 `<SHA>`。查不到就停下來告訴維護者，不用記憶中的值。
+範本裡的 `__名稱__` 在寫入時代入，只查用得到的；計畫裡寫出查到的版本，SHA 可以先寫成 `<SHA>`。查不到就停下來告訴維護者，不用記憶中的值。
 
 | 代入值 | 內容 |
 |---|---|
