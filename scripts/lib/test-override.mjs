@@ -11,6 +11,15 @@ export function testableMs(name, defaultMs, description) {
 }
 
 /**
+ * 讀取資料源的逾時，規則和 testableMs 相同。回傳 { ms, timedOut }；timedOut(原因) 產生給 readSource 的結果，
+ * 逾時是被縮短的就註明，這時不能繞過：否則環境變數加上已 commit 的繞過紀錄，就能放行有漏洞的部署。
+ */
+export function testableTimeout(name, defaultMs, description) {
+  const ms = testableMs(name, defaultMs, description);
+  return { ms, timedOut: (reason) => ({ unavailable: reason, ...(ms < defaultMs && { shortenedBy: name }) }) };
+}
+
+/**
  * 外部資料的來源（例如 https://nodejs.org），測試可以用環境變數換成本機的伺服器。不是對外介面，有覆寫時印在 log。
  * 只接受 127.0.0.1，所以不能用來改讀別處的資料。回傳把正式網址換成實際網址的函式。
  */

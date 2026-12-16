@@ -81,9 +81,21 @@ for (const [name, reply] of Object.entries({
   連上但不回應: { hang: true },
 })) {
   test(`node-security-wg：${name}算讀不到，可以繞過`, async (t) => {
-    assertPassed(await run(t, { data: { advisories: [reply] }, bypass: bypassed, env: { GATE_TEST_DOWNLOAD_TIMEOUT_MS: '500' } }));
+    // 正式的逾時，只是讓計時器走得比較快
+    const env = { NODE_OPTIONS: `--import=${new URL('./helpers/fast-timers.mjs', import.meta.url).href}` };
+
+    assertPassed(await run(t, { data: { advisories: [reply] }, bypass: bypassed, env }));
   });
 }
+
+test('node-security-wg：任何一次因為縮短逾時而讀不到時，有繞過紀錄也擋下', async (t) => {
+  const env = { GATE_TEST_DOWNLOAD_TIMEOUT_MS: '500' };
+  for (const advisories of [[{ hang: true }], [{ hang: true, times: 1 }, outage]]) {
+    assertBlocked(await run(t, { data: { advisories }, bypass: bypassed, env }), /node-security-wg.*GATE_TEST_DOWNLOAD_TIMEOUT_MS.*不能繞過/);
+  }
+  // 和逾時無關的中斷不受影響
+  assertPassed(await run(t, { data: { advisories: [outage] }, bypass: bypassed, env }));
+});
 
 test('node-security-wg：連線被拒算讀不到，可以繞過', async (t) => {
   // 取得一個剛關閉、沒有人在聽的 port

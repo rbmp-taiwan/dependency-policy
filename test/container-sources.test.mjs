@@ -162,14 +162,33 @@ test('trivy-db：下載卡住時中止並重試，成功後照常掃描', (t) =>
   assert.match(result.output, /GATE_TEST_TRIVY_TIMEOUT_MS/);
 });
 
-test('trivy-db：下載卡住算讀不到，沒有繞過紀錄時擋下', (t) => {
+// 正式的逾時，只是讓計時器走得比較快
+const realTimeout = { NODE_OPTIONS: `--import=${new URL('./helpers/fast-timers.mjs', import.meta.url).href}` };
+
+test('trivy-db：下載卡住算讀不到，可以繞過；沒有繞過紀錄時擋下', (t) => {
   // 前三次是一般的中斷，只讓最後一次卡住，測試才不會太慢
   const tool = { download: [{ ...outage, times: 3 }, { hang: true }] };
-  const blocked = run(t, { env: shortTimeout, tool });
+  const blocked = run(t, { env: realTimeout, tool });
 
   assert.equal(blocked.code, 1, blocked.output);
   assert.match(blocked.output, /擋下：.*trivy-db.*中止/);
-  assert.equal(run(t, { env: shortTimeout, tool, bypass: bypassed }).code, 0);
+  const result = run(t, { env: realTimeout, tool, bypass: bypassed });
+  assert.equal(result.code, 0, result.output);
+});
+
+test('trivy-db：任何一次因為縮短逾時而讀不到時，有繞過紀錄也擋下', (t) => {
+  for (const download of [[{ ...outage, times: 3 }, { hang: true }], [{ hang: true, times: 1 }, outage]]) {
+    const result = run(t, { env: shortTimeout, tool: { download }, bypass: bypassed });
+
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.output, /擋下：.*trivy-db.*GATE_TEST_TRIVY_TIMEOUT_MS.*不能繞過/);
+  }
+});
+
+test('trivy-db：縮短逾時但讀不到的原因和逾時無關時，照樣可以繞過', (t) => {
+  const result = run(t, { env: shortTimeout, tool: { download: [outage] }, bypass: bypassed });
+
+  assert.equal(result.code, 0, result.output);
 });
 
 test('掃描卡住時中止並擋下，不能繞過', (t) => {

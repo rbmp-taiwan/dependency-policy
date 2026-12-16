@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GateFailure } from './gate-failure.mjs';
 import { readVersion, runTool } from './run-tool.mjs';
-import { testableMs } from './test-override.mjs';
+import { testableMs, testableTimeout } from './test-override.mjs';
 
 // 版本與 digest 只釘在 trivy.Dockerfile 一處
 const pinned = /^FROM \S+:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}$/m.exec(readFileSync(new URL('../trivy.Dockerfile', import.meta.url), 'utf8'));
@@ -20,7 +20,7 @@ const foundExitCode = 10;
 const databaseRepositories = ['mirror.gcr.io/aquasec/trivy-db:2', 'ghcr.io/aquasecurity/trivy-db:2'];
 
 // 連上但不回應時 Trivy 不會自己結束，--timeout 對下載也沒有作用。DB 約 150 MB，平常 10–20 秒下載完
-const downloadTimeoutMs = testableMs('GATE_TEST_TRIVY_TIMEOUT_MS', 3 * 60_000, '下載漏洞 DB 最多等待');
+const downloadTimeout = testableTimeout('GATE_TEST_TRIVY_TIMEOUT_MS', 3 * 60_000, '下載漏洞 DB 最多等待');
 const scanTimeoutMs = testableMs('GATE_TEST_TRIVY_TIMEOUT_MS', 10 * 60_000, '掃描最多等待');
 
 /**
@@ -69,8 +69,7 @@ function downloadFailures(stderr) {
   return listed.length > 0 ? listed : [...stderr.matchAll(/failed to download artifact from \S+: (.+)$/gm)].map(([, reason]) => reason);
 }
 
-function isOutage({ stderr, timedOut }) {
-  if (timedOut) return true;
+function isOutage({ stderr }) {
   const reasons = downloadFailures(stderr);
   return reasons.length > 0 && reasons.every((reason) => outageReasons.some((pattern) => pattern.test(reason)));
 }
@@ -79,9 +78,10 @@ function isOutage({ stderr, timedOut }) {
 export function databaseReader() {
   let repositories = databaseRepositories;
   return async () => {
-    const result = await runTrivy(['--download-db-only', '--no-progress', '--db-repository', repositories.join(',')], downloadTimeoutMs);
+    const result = await runTrivy(['--download-db-only', '--no-progress', '--db-repository', repositories.join(',')], downloadTimeout.ms);
     repositories = [...repositories.slice(1), repositories[0]];
     if (result.code === 0) return {};
+    if (result.timedOut) return downloadTimeout.timedOut(describe(result));
     if (isOutage(result)) return { unavailable: describe(result) };
     throw new GateFailure(`無法下載 Trivy 的漏洞 DB，而且無法確定是資料源中斷，所以不能繞過：${describe(result)}`);
   };
