@@ -4,8 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import semver from 'semver';
 import { GateFailure } from './gate-failure.mjs';
-
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+import { isObject } from './is-object.mjs';
 
 // 名稱與版本會變成 npm 的參數，所以只接受 registry 可能有的寫法
 const isPackageName = (text) => typeof text === 'string' && /^(@[\w~!*'()-][\w.~!*'()-]*\/)?[\w~!*'()-][\w.~!*'()-]*$/.test(text);

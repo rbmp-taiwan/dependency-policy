@@ -1,9 +1,8 @@
 import jju from 'jju';
+import { isObject } from '../lib/is-object.mjs';
 
 // GitHub 公布的格式。audit-ci 也接受套件名稱與路徑，放行範圍比單一漏洞大；大小寫不同則默默比對不到
 const ghsaPattern = /^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/;
-
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function toException(record) {
   if (!isObject(record)) return { malformed: '要寫成「GHSA ID → 各欄位」的物件' };

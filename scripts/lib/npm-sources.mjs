@@ -1,12 +1,11 @@
 // npm 入口的資料源：執行 npm 並分清「讀到了」「讀不到」「其他失敗」，供 readSource 使用。
 // npm 在這三種情況的結束碼都可能是 1，只能看 --json 的輸出。判斷依據是 npm 11、12 的實際輸出，升級 npm 時要重新確認。
 import { GateFailure } from './gate-failure.mjs';
+import { isObject } from './is-object.mjs';
 import { runTool } from './run-tool.mjs';
 
 // 重試由 gate 負責。npm 內建的重試不涵蓋 advisory API，其他請求則會等上好幾分鐘
 export const fetchFlags = ['--fetch-retries=0', '--fetch-timeout=30000'];
-
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 async function runNpmJson(args, { cwd }) {
   const { code, stdout, stderr } = await runTool('npm', args, { cwd, quiet: true });
