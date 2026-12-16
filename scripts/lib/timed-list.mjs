@@ -3,12 +3,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { GateFailure } from './gate-failure.mjs';
 
-const dayMs = 86_400_000;
+export const dayMs = 86_400_000;
 
 const isBlank = (value) => typeof value !== 'string' || value.trim() === '';
 
 /** YYYY-MM-DD 轉成 UTC 午夜的時間戳；格式不對或沒有這一天時回傳 null。 */
-function parseDay(text) {
+export function parseDay(text) {
   if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
   const date = new Date(`${text}T00:00:00Z`);
   // 2026-02-30 這種日期會被 Date 默默進位到下個月
@@ -63,9 +63,10 @@ function isExpired({ expires }) {
  * - parse(text)：依檔案順序回傳每一筆的共同欄位，可以加上 id（訊息裡用來指出是哪一筆）與
  *   formatProblems（這種格式才有的問題）；結構不對、讀不出欄位的那一筆改成回傳 { id?, malformed: 原因 }；
  *   整份檔案讀不懂時丟出錯誤
+ * - ignoreExpired：過期的紀錄視為無效，不列入回傳值，也不因此擋下；內容有其他問題時仍然擋下
  */
 export function loadTimedList(path, rules) {
-  const { title, advice, fields, parse } = rules;
+  const { title, advice, fields, parse, ignoreExpired = false } = rules;
   if (!existsSync(path)) return [];
 
   let records;
@@ -77,9 +78,11 @@ export function loadTimedList(path, rules) {
 
   const lines = records.flatMap((record, index) => {
     const problems = findFormatProblems(record, rules);
-    if (isExpired(record)) problems.push(`已過期（${fields.expires} 是 ${record.expires}，以 UTC 計算），${advice}`);
+    if (isExpired(record) && !ignoreExpired) problems.push(`已過期（${fields.expires} 是 ${record.expires}，以 UTC 計算），${advice}`);
     return problems.map((problem) => `  - 第 ${index + 1} 筆（${record.id ?? '沒有 ID'}）：${problem}`);
   });
   if (lines.length > 0) throw new GateFailure(`${title} ${path} 有問題，尚未開始檢查：\n${lines.join('\n')}`);
-  return records;
+  if (!ignoreExpired) return records;
+  for (const { id, expires } of records.filter(isExpired)) console.log(`[gate] ${title}裡的 ${id} 已過期（${expires}），視為無效`);
+  return records.filter((record) => !isExpired(record));
 }
