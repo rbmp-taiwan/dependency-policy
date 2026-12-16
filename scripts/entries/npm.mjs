@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import semver from 'semver';
 import { bypassOptions, loadBypasses } from '../lib/bypass.mjs';
 import { readSource, retryUnavailable } from '../lib/data-source.mjs';
 import { loadExceptions } from '../lib/exceptions.mjs';
@@ -11,7 +12,7 @@ import { sources } from '../lib/sources.mjs';
 import { auditCiList } from '../lists/audit-ci.mjs';
 
 // 和 devEngines 的下限一致（docs/adr/0002-dependency-policy-npm.md §3）。太舊的 npm 會默默略過供應鏈防護設定，也沒有 npm install-scripts
-const minimumNpm = [11, 18, 0];
+const minimumNpm = '11.18.0';
 
 // 版本只釘在 package.json 一處
 const pinnedAuditCi = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).dependencies['audit-ci'];
@@ -32,16 +33,10 @@ const npmFlags = [
 // 專案的 .npmrc 應該已經這樣設定（§3），gate 不依賴它：lockfile 的來源不是 registry 時，安裝就會失敗
 const sourceFlags = ['--allow-git=none', '--allow-remote=none'];
 
-function meetsMinimum(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!match) return false;
-  const difference = minimumNpm.map((part, i) => Number(match[i + 1]) - part).find((part) => part !== 0);
-  return difference === undefined || difference > 0;
-}
-
 async function checkToolVersions(cwd) {
   const npm = await readVersion('npm', { cwd });
-  if (!meetsMinimum(npm)) throw new GateFailure(`npm 版本是 ${npm}，至少要 ${minimumNpm.join('.')}。`);
+  // satisfies 不接受 prerelease，它們的行為不一定和正式版相同
+  if (!semver.satisfies(npm, `>=${minimumNpm}`)) throw new GateFailure(`npm 版本是 ${npm}，至少要 ${minimumNpm} 的正式版。`);
 
   const auditCi = await readVersion('audit-ci', { cwd });
   if (auditCi !== pinnedAuditCi) throw new GateFailure(`PATH 上的 audit-ci 版本是 ${auditCi}，gate 釘住的是 ${pinnedAuditCi}。`);

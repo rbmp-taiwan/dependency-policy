@@ -228,8 +228,8 @@ test('不認得的子命令擋下，並列出可用的子命令', (t) => {
   assert.doesNotMatch(result.output, /TypeError/);
 });
 
-for (const version of ['11.17.9', '10.9.9']) {
-  test(`npm ${version} 低於版本下限時擋下，不開始安裝`, (t) => {
+for (const version of ['11.17.9', '10.9.9', '11.18.0-pre.1', '12.0.0-pre.1', 'latest']) {
+  test(`npm ${version} 不是版本下限以上的正式版時擋下，不開始安裝`, (t) => {
     const result = runGate(t, {
       args: ['npm'],
       cwd: createProject(t, npmProject),
