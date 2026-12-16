@@ -9,9 +9,10 @@ import { test } from 'node:test';
 import { cases } from './cases.mjs';
 import { pullImage, writeProject } from './project.mjs';
 import { runAction } from './run-action.mjs';
+import { runImage } from './run-image.mjs';
 
 /** 執行方式 → (案例, { workDir, cwd }) => { code, output }。每種方式都對照同一份預期結果，所以結論必定相同。 */
-const runners = { action: runAction };
+const runners = { action: runAction, image: runImage };
 
 const [via, ...selected] = process.argv.slice(2);
 const run = runners[via];

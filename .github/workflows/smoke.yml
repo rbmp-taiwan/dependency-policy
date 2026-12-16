@@ -13,7 +13,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# 兩個 job 都刻意不用 setup-node：runner 預裝的 npm 比 gate 的下限舊，才看得出 action 有沒有用自己的 npm
+# 兩個 action job 都刻意不用 setup-node：runner 預裝的 npm 比 gate 的下限舊，才看得出 action 有沒有用自己的 npm
 jobs:
   # 所有案例，結束碼與原因都檢查
   action-cases:
@@ -25,6 +25,18 @@ jobs:
           persist-credentials: false
       - run: npm ci --ignore-scripts
       - run: node test/smoke/run.mjs action
+
+  # 同一份案例改由 gate 映像執行，預期結果相同
+  image-cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: bash gate-image/build.sh
+      - run: node test/smoke/run.mjs image
 
   # 由真正的 runner 執行 action，確認 inputs、預設值與路徑的處理方式和上面的模擬相同。
   # 專案在 workspace 根目錄，action 在別的目錄，和從其他 repo 引用時一樣。
