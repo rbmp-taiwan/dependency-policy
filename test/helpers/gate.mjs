@@ -45,16 +45,17 @@ function installStubs(t, tools) {
 
 /**
  * 執行 gate。
- * tools：「工具名 → 回應清單」。回應是 { args, stdout, stderr, code }，採用第一個 args 為實際參數開頭的；
- * 沒有任何回應符合時，替身以 127 結束。
+ * tools：「工具名 → 回應清單」。回應是 { args, stdout, stderr, code, times }，採用第一個 args 為實際參數開頭的；
+ * times 是最多使用幾次，用完就往下找，不填就不限。沒有任何回應符合時，替身以 127 結束。
+ * env：額外的環境變數；值是 undefined 時移除該變數。重試的等待預設縮短，不讓測試變慢。
  * 回傳 { code, output, calls }；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, cwd }。
  */
-export function runGate(t, { args, cwd, tools = {} }) {
+export function runGate(t, { args, cwd, tools = {}, env: extraEnv = {} }) {
   const stubDir = installStubs(t, tools);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(path$|npm_|node_test)/i.test(name)));
   const result = spawnSync(process.execPath, [gatePath, ...args], {
     cwd,
-    env: { ...env, PATH: stubDir },
+    env: { ...env, GATE_TEST_RETRY_DELAY_MS: '1', ...extraEnv, PATH: stubDir },
     encoding: 'utf8',
   });
   if (result.error) throw result.error;

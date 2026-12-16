@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createProject, runGate } from './helpers/gate.mjs';
+import { auditCi, npm, npmProject } from './helpers/npm-tools.mjs';
 
 const ghsa = 'GHSA-35jh-r3h4-6jhm';
 
@@ -24,14 +25,10 @@ function runWith(t, list) {
   const result = runGate(t, {
     args: ['npm'],
     cwd: createProject(t, {
-      'package.json': { name: 'fixture', version: '1.0.0' },
-      'package-lock.json': { name: 'fixture', version: '1.0.0', lockfileVersion: 3, packages: {} },
+      ...npmProject,
       ...(list === undefined ? {} : { 'audit-ci.jsonc': list }),
     }),
-    tools: {
-      npm: [{ args: ['--version'], stdout: '11.17.0\n' }, { args: ['ci'] }, { args: ['audit', 'signatures'] }],
-      'audit-ci': [{ args: ['--version'], stdout: '7.1.1\n' }, {}],
-    },
+    tools: { npm: npm(), 'audit-ci': auditCi() },
   });
   return { ...result, audit: result.calls.find(({ tool, args }) => tool === 'audit-ci' && args[0] !== '--version') };
 }
