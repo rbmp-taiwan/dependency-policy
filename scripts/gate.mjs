@@ -8,7 +8,7 @@ import { GateFailure } from './lib/gate-failure.mjs';
 
 /**
  * 子命令 → 入口。入口提供 options（node:util parseArgs 的格式）與 run(參數值)，擋下時丟出 GateFailure。
- * required 列出必填的參數，沒有就不用提供；空字串也算沒填。
+ * 選用：required 列出必填的參數；choices 是「參數 → 可以用的值」。兩者都把空字串當成沒填。
  */
 const entries = { npm: npmEntry, container: containerEntry };
 
@@ -18,6 +18,9 @@ function parseCommand([name, ...args]) {
   const { values } = parseArgs({ args, options: entry.options, strict: true });
   for (const option of entry.required ?? []) {
     if (!values[option]) throw new Error(`${name} 必須指定 --${option}`);
+  }
+  for (const [option, choices] of Object.entries(entry.choices ?? {})) {
+    if (values[option] && !choices.includes(values[option])) throw new Error(`--${option} 不支援「${values[option]}」，可以用的是 ${choices.join('、')}`);
   }
   return { name, entry, values };
 }
