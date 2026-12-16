@@ -1,0 +1,16 @@
+{
+  "name": "consumer",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "example-settled": "1.0.0",
+    "example-fresh": "1.0.0",
+    "example-major-a": "1.0.0",
+    "example-major-b": "1.0.0",
+    "example-vuln-settled": "1.0.0",
+    "example-vuln-fresh": "1.0.0"
+  },
+  "devDependencies": {
+    "example-range": "^1.0.0"
+  }
+}
