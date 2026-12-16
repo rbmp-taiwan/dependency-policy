@@ -1,0 +1,104 @@
+# 依賴政策：npm
+
+**Status**: proposed
+
+這是 [0001 依賴政策](0001-dependency-policy.md)的第一份生態系 ADR，逐項回答 0001 第 12 節列出的項目。下文的「0001 §n」都指那份 ADR 的第 n 節。
+
+## 適用範圍
+
+- 用 npm 管理依賴、有 `package-lock.json` 的專案。
+- pnpm 和 yarn 不在這份 ADR 的範圍內：這份規則依賴 npm 原生的設定。這類專案照 0001 §12 處理，或改用 npm。
+- 容器專案的 Node.js runtime 也由這份 ADR 負責。
+
+## 決定
+
+### 1. `npm` 入口（0001 §4）
+
+對一份 lockfile 依序執行：
+
+1. 驗證 `audit-ci.jsonc` 與 `gate-bypass.yaml`
+2. `npm ci --ignore-scripts`：gate 只為了驗證簽章才安裝，不需要執行任何安裝腳本
+3. `npm audit signatures`
+4. `audit-ci`（版本釘住，`"high": true`，讀 `audit-ci.jsonc`）
+
+**資料源**（0001 §4 的 `source` 名稱）：
+
+| `source` | 資料源 |
+|---|---|
+| `npm-advisories` | `audit-ci`／`npm audit` 讀取的 advisory API |
+| `npm-signatures` | `npm audit signatures` 讀取的 registry key |
+
+### 2. 例外清單：`audit-ci.jsonc`（0001 §3）
+
+每份 lockfile 旁邊一份。
+
+| 0001 §3 的欄位 | `audit-ci.jsonc` |
+|---|---|
+| ID | record 的 key（GHSA） |
+| 理由 | `notes` |
+| 嚴重度 | `severity`（`high`／`critical`） |
+| 起算日 | `added` |
+| 到期日 | `expiry`（`"YYYY-MM-DD"`，以 UTC 午夜計） |
+
+**額外的格式檢查**：每筆都要有 `"active": true`。audit-ci 遇到沒有這個欄位的條目會默默略過，遇到過期的 `expiry` 也只會默默讓那筆失效，所以兩者都由驗證腳本擋下。
+
+### 3. 供應鏈防護（0001 §5）
+
+只用 npm 原生的設定，不另外裝工具。
+
+| 0001 §5 的項目 | npm 的做法 |
+|---|---|
+| 冷卻期 | `.npmrc` 的 `min-release-age=3` |
+| 安裝腳本防護 | `.npmrc` 的 `strict-allow-scripts=true`；`package.json` 的 `allowScripts` 逐一列出每個帶安裝腳本的依賴，不需要的設為 `false`，用 `npm install-scripts` 寫入 |
+| 來源限制 | `.npmrc` 的 `allow-git=none`、`allow-remote=none` |
+| 簽章驗證 | `npm audit signatures`，在 `npm` 入口裡執行 |
+
+- **`devEngines.packageManager`**：`{ "name": "npm", "version": ">=11.17.0", "onFail": "error" }`。npm 太舊時，上面的設定會被默默略過。
+- **Dockerfile** 的 builder stage 要把 `.npmrc` 和 `package.json`、`package-lock.json` 一起 `COPY`。
+- **不採用**：
+  - `ignore-scripts=true`：連 workspace 的 `prepare` 也會略過。
+  - lockfile-lint：有了 `allow-git`／`allow-remote=none` 加上簽章驗證，效益很低。
+
+### 4. Renovate 的冷卻期（0001 §6）
+
+npm 的 `minimumReleaseAge` 為 3 天，對齊 `.npmrc` 的 `min-release-age`。
+
+### 5. critical 手動繞過冷卻期（0001 §7）
+
+```sh
+npm install <pkg>@<ver> --min-release-age-exclude=<pkg>
+```
+
+- 只在這次指令上用，不寫進 `.npmrc`。
+- transitive 依賴用 `overrides` 修時，做法相同。
+- 修補版本新帶進來的依賴如果也未滿 3 天，安裝會失敗，這時只能等。
+- commit 訊息或 PR 標題寫上 GHSA ID。
+
+### 6. pre-push（0001 §4）
+
+選用，用 husky。只跑 `npm audit signatures` 與 `audit-ci`，不跑驗證腳本：例外過期時 audit-ci 會讓那筆失效，pre-push 仍然會失敗。
+
+### 7. PR workflow 的預設驗證指令（0001 §6）
+
+`package.json` 的 `scripts` 裡沒有型別檢查、但有 `tsconfig.json` 時，用 `npx tsc --noEmit`。快取用 npm 的 cache。
+
+### 8. 容器專案：runner 基底與 Node runtime（0001 §8）
+
+- **runner 基底映像**：`gcr.io/distroless/nodejs24-debian13:nonroot`。實測 HIGH／CRITICAL 為 0／0；`node:24-slim` 是 46／1。`CMD` 改成 exec 形式，例如 `["server.js"]`。
+- **Node runtime 檢查**：
+  - Trivy 和 OSV-Scanner 都偵測不到 tarball 安裝的 Node，所以另外自寫一步檢查。
+  - 做法：在 build 出的映像裡執行 `node -p process.version`，比對 `nodejs/security-wg` 的 `vuln/core/*.json` 逐筆檔案。
+    - 嚴重度用 Node 官方的 `severity`，high 以上就擋。
+    - 套用 `.trivyignore.yaml` 裡 `pkg:generic/node` 的例外；沒有 CVE 的條目用 `NSWG-COR-<n>` 當 ID。
+    - 資料源的 `source` 名稱是 `node-security-wg`。
+  - 不用 `vuln/core/index.json`，也不用依賴它的 `is-my-node-vulnerable`。這份索引要人工合併才會更新，曾落後兩個月。
+  - 不為了 Node 一個套件加 Grype：它大約晚一週，嚴重度也和 Node 官方的評級不同。
+  - Trivy 日後如果能偵測 tarball 安裝的 Node（aquasecurity/trivy#10951、#11646），`pkg:generic/node` 的條目可以直接沿用。
+
+## 考慮過但不採用
+
+| 方案 | 不採用的原因 |
+|---|---|
+| OSV-Scanner 當 npm gate | 沒有嚴重度門檻，moderate 也會失敗 |
+| Trivy `fs` 當 npm gate | 預設不報 dev 依賴 |
+| Renovate `minimumReleaseAgeExcludeSecurityUpdates` | 見 0001 §7 |
