@@ -1,0 +1,60 @@
+# 共通元件
+
+「引用」是專案只釘版本，邏輯留在中央 repo；「複製」是從 `templates/` 寫進專案，之後由專案維護。生態系與管道另有的元件在各自的參考檔。
+
+## 元件
+
+| 元件 | 方式 | 適用 | 內容 |
+|---|---|---|---|
+| Renovate 設定 | 複製外殼、引用 preset | 全部 | `templates/common/renovate.template.json` 寫成 `renovate.json`，規則見下方「Renovate」 |
+| PR workflow | 複製外殼、引用 action | 全部 | `templates/common/pr.yml` 寫成 `.github/workflows/dependency-policy.yml`，規則見下方「PR workflow」 |
+| pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。附加在既有 hook 的最後，原本的內容保留。專案用別的 hook 工具時照那個工具加，並記為偏離 |
+| 導入 ADR | 複製 | 全部 | `templates/common/adoption-adr.md`，步驟 6 寫入 |
+| 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR |
+| `gate-bypass.yaml` | 不寫入 | — | 只在資料源中斷時由維護者手寫。計畫不列，導入 ADR 的範本已附上寫法的連結 |
+| 安裝 Mend Renovate app | 手動清單，合併之後 | 全部 | 裝在 repo 的擁有者底下並選取這個 repo。負責人：擁有者帳號或組織的管理者 |
+| 開啟 Dependabot alerts | 手動清單，合併之後 | 個人帳號的 repo；組織的 repo 問維護者是否已由組織統一開啟 | Renovate 靠它得知新的漏洞。只開 alerts，security updates 保持關閉 |
+
+## Renovate
+
+- 專案已有 Renovate 設定時改那一份：`extends` 加入中央 preset，並逐項列出和 preset 衝突的既有設定，由維護者決定移除或記為偏離。
+- `__DEV_BRANCH__` 是維護者回答的開發分支。Renovate 只讀**預設分支**上的設定，所以開發分支不是預設分支時，手動清單加一項「把 `renovate.json` 也合併到預設分支」。
+- **自動合併至少要有一項驗證指令在 PR workflow 裡**（型別檢查、測試、build 任一）。一項都沒有、或維護者拒絕了 PR workflow 時，加上 `"automerge": false`，並在計畫與導入 ADR 寫明原因。
+
+## PR workflow
+
+1. 把每個生態系的 `templates/<生態系>/pr-steps.yml` 接在 `# __PR_STEPS__` 的位置，取代那一行並對齊縮排。每份 lockfile 各一組。
+2. 偵測到的驗證指令全部列進計畫，讓維護者勾選。每個指令各用一個 step，失敗時看得出是哪一項。
+3. **這個 workflow 不引用任何 secret。** 指令需要機密或外部服務時，在計畫裡標出來，由維護者選擇拿掉或改用寫在 `env` 的假值，原因記入導入 ADR。
+4. 既有的 PR workflow 已經跑同樣的指令時，指出重複，由維護者決定留哪一邊。
+5. 私人 repo：估算每月的 Actions 分鐘數（升級 PR 每週約 1–3 個、加上人工 PR 與部署，乘上每次的分鐘數），寫進計畫。
+
+## 代入值
+
+範本裡的 `__名稱__` 在寫入時代入。查不到就停下來告訴維護者，不用記憶中的值。
+
+| 代入值 | 內容 |
+|---|---|
+| `__VERSION__` | 規則版本，見 SKILL.md |
+| `__SHA__`、`__TAG__` | 依同一行的 `uses:` 各自查詢，見下方 |
+| `__GATE_IMAGE__` | gate 映像，見下方 |
+| `__DEV_BRANCH__` | 開發分支 |
+| `__PR_STEPS__`、`__DEPLOY_STEPS__` | 整行換成生態系的步驟範本 |
+
+生態系與管道專用的代入值寫在各自的參考檔。
+
+**action**：`rbmp-taiwan/dependency-policy/…` 的 tag 是 `__VERSION__`；其他 action 用最新的正式版 tag（`gh api repos/<owner>/<repo>/releases/latest --jq .tag_name`）。再查 tag 對應的 commit：
+
+```sh
+git ls-remote https://github.com/<owner>/<repo> "refs/tags/<tag>" "refs/tags/<tag>^{}"
+```
+
+有 `^{}` 那一行就用它的 SHA，沒有就用唯一的那一行。專案已經用 SHA 釘住同一個 action 時，沿用專案的版本。
+
+**gate 映像**：`ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__@<digest>`，digest 用這個指令查：
+
+```sh
+docker buildx imagetools inspect ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__ --format '{{.Manifest.Digest}}'
+```
+
+映像只有 linux/amd64。

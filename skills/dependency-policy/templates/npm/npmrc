@@ -1,0 +1,8 @@
+# 依賴政策（npm）。npm 低於 11.18 會默默略過這些設定，由 package.json 的 devEngines 擋下
+# 新版本發布滿 3 天才安裝
+min-release-age=3
+# 帶安裝腳本的依賴都要列在 package.json 的 allowScripts，否則安裝失敗
+strict-allow-scripts=true
+# 只從 registry 安裝
+allow-git=none
+allow-remote=none

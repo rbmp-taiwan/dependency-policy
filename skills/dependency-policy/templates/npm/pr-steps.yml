@@ -1,0 +1,20 @@
+- uses: actions/cache@__SHA__ # __TAG__
+  with:
+    path: ~/.npm
+    key: npm-${{ runner.os }}-${{ hashFiles('**/package-lock.json') }}
+    restore-keys: npm-${{ runner.os }}-
+# gate 用 runner 預裝的 Node，會重裝 node_modules 而且不執行安裝腳本，所以排在專案自己的安裝之前
+- uses: rbmp-taiwan/dependency-policy/npm@__SHA__ # __TAG__
+  with:
+    lockfile-dir: __LOCKFILE_DIR__
+- uses: actions/setup-node@__SHA__ # __TAG__
+  with:
+    node-version: __NODE_VERSION__
+    # 快取由上面的 actions/cache 負責。setup-node 的自動快取會執行 npm，版本不符 devEngines 時失敗
+    package-manager-cache: false
+# Node 22 以下附的 npm 低於 devEngines 的下限；Node 24 以上刪除這一步
+- run: npm install --global npm@__NPM_VERSION__
+- run: npm ci
+  working-directory: __LOCKFILE_DIR__
+- run: __VERIFY_COMMAND__
+  working-directory: __LOCKFILE_DIR__
