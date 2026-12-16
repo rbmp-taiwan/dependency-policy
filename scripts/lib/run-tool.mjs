@@ -11,11 +11,13 @@ process.env.PATH = [process.env.PATH, fileURLToPath(new URL('../../node_modules/
 /**
  * 執行 PATH 上的外部工具，回傳 { code, stdout, stderr, timedOut }；被訊號中止時 code 是 null。
  * 輸出預設照原樣轉給使用者，quiet 時只收集。env 預設和 gate 相同。
- * 超過 timeoutMs 就強制中止，timedOut 是 true；不填就一直等。
+ * 超過 timeoutMs 就強制中止，timedOut 是 true；不填就一直等。input 是從 stdin 傳給工具的內容。
  */
-export function runTool(tool, args, { cwd, env, quiet = false, timeoutMs }) {
+export function runTool(tool, args, { cwd, env, quiet = false, timeoutMs, input }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(tool, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(tool, args, { cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+    // 工具可能沒讀完就結束，成功與否由結束碼判斷
+    child.stdin?.on('error', () => {}).end(input);
     const collected = { stdout: '', stderr: '' };
     for (const stream of ['stdout', 'stderr']) {
       child[stream].setEncoding('utf8');
