@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createProject, runGate } from './helpers/gate.mjs';
 import { auditCi, npm, npmProject } from './helpers/npm-tools.mjs';
+import { utcDay } from './helpers/records.mjs';
 
 const ghsa = 'GHSA-35jh-r3h4-6jhm';
-
-/** 今天（UTC）加上 offset 天，格式 YYYY-MM-DD。 */
-const utcDay = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
 /** 有效的例外內容；overrides 的值是 undefined 時等於缺少該欄位。 */
 const exception = (overrides = {}) => ({

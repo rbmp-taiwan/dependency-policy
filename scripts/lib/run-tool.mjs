@@ -9,12 +9,13 @@ process.env.PATH = [process.env.PATH, fileURLToPath(new URL('../../node_modules/
   .join(delimiter);
 
 /**
- * 執行 PATH 上的外部工具，回傳 { code, stdout, stderr }；被訊號中止時 code 是 null。
- * 輸出預設照原樣轉給使用者，quiet 時只收集。
+ * 執行 PATH 上的外部工具，回傳 { code, stdout, stderr, timedOut }；被訊號中止時 code 是 null。
+ * 輸出預設照原樣轉給使用者，quiet 時只收集。env 預設和 gate 相同。
+ * 超過 timeoutMs 就強制中止，timedOut 是 true；不填就一直等。
  */
-export function runTool(tool, args, { cwd, quiet = false }) {
+export function runTool(tool, args, { cwd, env, quiet = false, timeoutMs }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(tool, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(tool, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const collected = { stdout: '', stderr: '' };
     for (const stream of ['stdout', 'stderr']) {
       child[stream].setEncoding('utf8');
@@ -23,14 +24,29 @@ export function runTool(tool, args, { cwd, quiet = false }) {
         if (!quiet) process[stream].write(text);
       });
     }
-    child.on('error', (error) => reject(new GateFailure(`無法執行 ${tool}：${error.message}`)));
-    child.on('close', (code) => resolve({ code, ...collected }));
+    let timedOut = false;
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
+      timedOut = true;
+      // 卡住的工具可能不理會 SIGTERM
+      child.kill('SIGKILL');
+      // 工具留下的子行程可能還握著輸出，不等它們關閉
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, timeoutMs);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(new GateFailure(`無法執行 ${tool}：${error.message}`));
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, ...collected, timedOut });
+    });
   });
 }
 
 /** 讀取工具的 --version 輸出；無法執行或結束碼非 0 時擋下。 */
-export async function readVersion(tool, { cwd }) {
-  const { code, stdout, stderr } = await runTool(tool, ['--version'], { cwd, quiet: true });
+export async function readVersion(tool, { cwd, env }) {
+  const { code, stdout, stderr } = await runTool(tool, ['--version'], { cwd, env, quiet: true });
   if (code !== 0) throw new GateFailure(`無法取得 ${tool} 的版本：${(stderr || stdout).trim()}`);
   return stdout.trim();
 }

@@ -12,7 +12,7 @@ const stubPath = fileURLToPath(new URL('./tool-stub.mjs', import.meta.url));
 function createTempDir(t) {
   // realpath：macOS 的暫存目錄是 symlink，Windows 可能是 8.3 短檔名，會和子行程回報的 cwd 對不上
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'gate-test-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
 
@@ -45,10 +45,12 @@ function installStubs(t, tools) {
 
 /**
  * 執行 gate。
- * tools：「工具名 → 回應清單」。回應是 { args, stdout, stderr, code, times }，採用第一個 args 為實際參數開頭的；
- * times 是最多使用幾次，用完就往下找，不填就不限。沒有任何回應符合時，替身以 127 結束。
+ * tools：「工具名 → 回應清單」。回應是 { args, includes, stdout, stderr, code, times }，
+ * 採用第一個符合的：args 是實際參數的開頭，includes 是出現在任何位置的參數；
+ * times 是最多使用幾次，用完就往下找，不填就不限；hang: true 表示一直不結束。沒有任何回應符合時，替身以 127 結束。
  * env：額外的環境變數；值是 undefined 時移除該變數。重試的等待預設縮短，不讓測試變慢。
- * 回傳 { code, output, calls }；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, cwd }。
+ * 回傳 { code, output, calls }；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, cwd, files, env }，
+ * files 是當時 cwd 裡的檔案，env 是工具收到的環境變數。
  */
 export function runGate(t, { args, cwd, tools = {}, env: extraEnv = {} }) {
   const stubDir = installStubs(t, tools);
