@@ -1,0 +1,64 @@
+// 測試的唯一入口：以子行程執行 gate 命令列，外部工具換成 PATH 上的替身。
+// 測試只看結束碼、關鍵輸出與對外部工具的呼叫，不 import scripts/ 的任何模組。
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const gatePath = fileURLToPath(new URL('../../scripts/gate.mjs', import.meta.url));
+const stubPath = fileURLToPath(new URL('./tool-stub.mjs', import.meta.url));
+
+function createTempDir(t) {
+  // realpath：macOS 的暫存目錄是 symlink，Windows 可能是 8.3 短檔名，會和子行程回報的 cwd 對不上
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'gate-test-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** 建立 fixture 專案，回傳它的絕對路徑。files 是「相對路徑 → 內容」，物件會寫成 JSON。 */
+export function createProject(t, files) {
+  const dir = createTempDir(t);
+  for (const [path, content] of Object.entries(files)) {
+    const target = join(dir, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, typeof content === 'string' ? content : JSON.stringify(content, null, 2));
+  }
+  return dir;
+}
+
+/** PATH 上只放替身，真實工具不會被意外執行。 */
+function installStubs(t, tools) {
+  const dir = createTempDir(t);
+  for (const [tool, responses] of Object.entries(tools)) {
+    writeFileSync(join(dir, `${tool}.json`), JSON.stringify(responses));
+    if (process.platform === 'win32') {
+      writeFileSync(join(dir, `${tool}.cmd`), `@"${process.execPath}" "${stubPath}" "${dir}" ${tool} %*\r\n`);
+    } else {
+      const launcher = join(dir, tool);
+      writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${stubPath}" "${dir}" ${tool} "$@"\n`);
+      chmodSync(launcher, 0o755);
+    }
+  }
+  return dir;
+}
+
+/**
+ * 執行 gate。
+ * tools：「工具名 → 回應清單」。回應是 { args, stdout, stderr, code }，採用第一個 args 為實際參數開頭的；
+ * 沒有任何回應符合時，替身以 127 結束。
+ * 回傳 { code, output, calls }；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, cwd }。
+ */
+export function runGate(t, { args, cwd, tools = {} }) {
+  const stubDir = installStubs(t, tools);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(path$|npm_|node_test)/i.test(name)));
+  const result = spawnSync(process.execPath, [gatePath, ...args], {
+    cwd,
+    env: { ...env, PATH: stubDir },
+    encoding: 'utf8',
+  });
+  if (result.error) throw result.error;
+  const log = join(stubDir, 'calls.jsonl');
+  const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+  return { code: result.status, output: result.stdout + result.stderr, calls };
+}
