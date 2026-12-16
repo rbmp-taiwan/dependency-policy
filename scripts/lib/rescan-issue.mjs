@@ -23,26 +23,33 @@ const addDays = (day, days) => new Date(parseDay(day) + days * dayMs).toISOStrin
 
 const keyOf = ({ scope, id, package: name }) => JSON.stringify([scope, id, name]);
 
+/** 檢查範圍 → 名稱。OS 套件每次都會檢查，其他的看有沒有指定。 */
+const scopeTitles = { os: 'OS 套件', runtime: '語言 runtime' };
+
 /**
- * 存進 issue 的紀錄：{ scope, id, package, firstSeen, listed, reminded }。
+ * 存進 issue 的紀錄：scopes 是這個服務檢查過的範圍，entries 是每一筆發現 { scope, id, package, firstSeen, listed, reminded }。
  * listed：上次有沒有列在內文；reminded：已經提醒過逾期的期限，沒有就是空字串。
+ * OS 套件以外的範圍可能這次沒有檢查，要從紀錄列出先前的發現，所以另外存 severity、installedVersion 與 fixedVersion。
  * 壓縮是為了在內文的長度上限內放得下幾千筆；gzip 有檢查碼，被改過一個字也會發現。
  */
-function packState(entries) {
+function packState({ scopes, entries }) {
   const findings = entries
-    .map(({ scope, id, package: name, firstSeen, listed, reminded }) => [scope, id, name, firstSeen, listed ? 1 : 0, reminded])
+    .map(({ scope, id, package: name, firstSeen, listed, reminded, severity, installedVersion, fixedVersion }) => [
+      scope, id, name, firstSeen, listed ? 1 : 0, reminded, ...(scope === 'os' ? [] : [severity, installedVersion, fixedVersion]),
+    ])
     .sort((a, b) => (a.join() < b.join() ? -1 : 1));
-  return gzipSync(JSON.stringify({ version: 1, findings }), { level: 9 }).toString('base64');
+  return gzipSync(JSON.stringify({ version: 1, scopes: [...scopes].sort(), findings }), { level: 9 }).toString('base64');
 }
 
 function unpackState(text) {
-  const { version, findings } = JSON.parse(gunzipSync(Buffer.from(text, 'base64'), { maxOutputLength: 1 << 26 }).toString('utf8'));
+  const { version, scopes, findings } = JSON.parse(gunzipSync(Buffer.from(text, 'base64'), { maxOutputLength: 1 << 26 }).toString('utf8'));
   if (version !== 1) throw new Error(`不支援的紀錄版本 ${version}`);
-  return new Map(findings.map(([scope, id, name, firstSeen, listed, reminded]) => {
+  if (!scopes.every((scope) => Object.hasOwn(scopeTitles, scope))) throw new Error(`不認得的檢查範圍：${scopes.join('、')}`);
+  const entries = findings.map(([scope, id, name, firstSeen, listed, reminded, severity, installedVersion, fixedVersion]) => {
     if (parseDay(firstSeen) === null) throw new Error(`第一次發現日無法解析：${firstSeen}`);
-    const entry = { scope, id, package: name, firstSeen, listed: listed === 1, reminded };
-    return [keyOf(entry), entry];
-  }));
+    return { scope, id, package: name, firstSeen, listed: listed === 1, reminded, severity, installedVersion, fixedVersion };
+  });
+  return { scopes, entries };
 }
 
 /** 值一律放進行內程式碼，@ 與 # 才不會變成提及或連結。 */
@@ -101,16 +108,20 @@ const toRow = (finding) => `| ${[
 
 const toItem = (finding) => `- ${code(finding.id)}（${finding.severity}）：${code(finding.package)} ${code(finding.installedVersion)}，修補版本 ${code(finding.fixedVersion)}，期限 ${deadlineText(finding)}`;
 
-function buildBody({ service, image, runUrl, listed, entries }) {
-  const marker = `<!-- ${markerTag} service=${service} state=${packState(entries)} -->`;
+function buildBody({ service, image, runUrl, listed, entries, scopes, skipped, open }) {
+  const marker = `<!-- ${markerTag} service=${service} state=${packState({ scopes, entries })} -->`;
+  const nothingListed = open
+    ? '檢查過的範圍沒有需要處理的漏洞。還有範圍沒有檢查，所以這張 issue 保持開啟。'
+    : '目前沒有需要處理的漏洞。之後又出現時，這張 issue 會重新開啟。';
   const head = [
     listed.length > 0
       ? `這個服務的映像有 ${listed.length} 筆 high／critical 漏洞。請在期限前更新映像並重新部署，或加入有到期日的例外。`
-      : '目前沒有需要處理的漏洞。之後又出現時，這張 issue 會重新開啟。',
+      : nothingListed,
     '',
     `- 服務：${code(service)}`,
     `- 映像：${code(image)}`,
     `- 最後檢查：${today()}（UTC）${runUrl ? `，[工作紀錄](${runUrl})` : ''}`,
+    ...(skipped.length > 0 ? [`- **這次沒有檢查${skipped.join('、')}**：先前檢查過，這次的重掃卻沒有指定。先前的發現保留在下面，不代表現況。請把參數加回重掃 workflow`] : []),
     '',
   ];
   const tableHead = ['| 期限 | 嚴重度 | 漏洞 | 套件 | 目前版本 | 修補版本 | 第一次發現 |', '|---|---|---|---|---|---|---|'];
@@ -160,25 +171,35 @@ function findIssue(issues, service) {
 }
 
 /**
- * 依這次的發現開立、更新、關閉或重新開啟服務的 issue，回傳結論。findings 要是完整的結果，有有效例外的另外帶 exception。
+ * 依這次的發現開立、更新、關閉或重新開啟服務的 issue，回傳結論。
+ * scopes 是這次檢查的範圍，findings 要是這些範圍完整的結果，有有效例外的另外帶 exception。
+ * 先前檢查過、這次沒有的範圍，發現維持上次的結果，issue 也不關閉。
  * tracker 來自 issueTracker。
  */
-export async function syncRescanIssue({ service, image, runUrl, findings, tracker }) {
+export async function syncRescanIssue({ service, image, runUrl, scopes: checked, findings, tracker }) {
   const issue = findIssue(await tracker.list(), service);
-  const entries = groupFindings(findings).map((finding) => track(finding, issue?.state.get(keyOf(finding))));
+  const previous = issue?.state ?? { scopes: [], entries: [] };
+  const previousByKey = new Map(previous.entries.map((entry) => [keyOf(entry), entry]));
+  const skippedScopes = previous.scopes.filter((scope) => !checked.includes(scope));
+  const skipped = skippedScopes.map((scope) => scopeTitles[scope]);
+  const kept = previous.entries.filter(({ scope }) => skippedScopes.includes(scope));
+  const entries = [...groupFindings(findings), ...kept].map((finding) => track(finding, previousByKey.get(keyOf(finding))));
+  const scopes = [...checked, ...skippedScopes];
+  if (skipped.length > 0) console.log(`[gate] 警告：這次沒有檢查${skipped.join('、')}，但服務 ${service} 先前檢查過。先前的發現保留，issue 不會關閉。請把參數加回重掃 workflow`);
+
   const listed = entries
     .filter((entry) => entry.listed)
     .sort((a, b) => (a.deadline + a.severity + a.id < b.deadline + b.severity + b.id ? -1 : 1));
+  const open = listed.length > 0 || (skipped.length > 0 && issue.open);
   const summary = `重掃完成，${listed.length} 筆需要處理的漏洞`;
-  const content = () => ({ title: titleOf(service), body: buildBody({ service, image, runUrl, listed, entries }) });
+  const content = () => ({ title: titleOf(service), body: buildBody({ service, image, runUrl, listed, entries, scopes, skipped, open }) });
 
   if (!issue) {
     return listed.length === 0 ? summary : `${summary}，已開立 issue #${await tracker.create(content())}`;
   }
 
-  const open = listed.length > 0;
   // 已關閉時只有保存的紀錄變了才更新，例如有例外的漏洞已經修補
-  if (!open && !issue.open && packState(entries) === packState([...issue.state.values()])) return summary;
+  if (!open && !issue.open && packState({ scopes, entries }) === packState(issue.state)) return summary;
   // 先留言再更新：更新失敗時，下次會重複留言，而不是漏掉通知
   const comment = buildComment(listed);
   if (comment) await tracker.comment(issue.number, comment);
