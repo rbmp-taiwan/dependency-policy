@@ -21,6 +21,8 @@
 3. `npm audit signatures`
 4. `audit-ci`（版本釘住，`"high": true`，讀 `audit-ci.jsonc`）
 
+步驟 2–4 都明確納入 dev、optional、peer 依賴（`--include=dev --include=optional --include=peer`；`audit-ci` 用 `extra-args` 轉交）。專案設了 `omit=dev`，或環境有 `NODE_ENV=production` 時，npm 會默默略過 dev 依賴，漏洞就查不到。
+
 **資料源**（0001 §4 的 `source` 名稱）：
 
 | `source` | 資料源 |
@@ -76,7 +78,7 @@ npm install <pkg>@<ver> --min-release-age-exclude=<pkg>
 
 ### 6. pre-push（0001 §4）
 
-選用，用 husky。只跑 `npm audit signatures` 與 `audit-ci`，不跑驗證腳本：例外過期時 audit-ci 會讓那筆失效，pre-push 仍然會失敗。
+選用，用 husky。只跑 `npm audit signatures` 與 `audit-ci`，兩者都和第 1 節一樣明確納入 dev、optional、peer 依賴；不跑驗證腳本：例外過期時 audit-ci 會讓那筆失效，pre-push 仍然會失敗。
 
 ### 7. PR workflow 的預設驗證指令（0001 §6）
 
