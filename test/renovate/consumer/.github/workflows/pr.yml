@@ -1,0 +1,6 @@
+on: pull_request
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: rbmp-taiwan/dependency-policy/npm@1111111111111111111111111111111111111111 # v1.0.0
