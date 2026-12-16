@@ -8,6 +8,9 @@ import { utcDay, yamlRecords } from '../helpers/records.mjs';
 const clean = { name: 'isarray', version: '2.0.5', integrity: 'sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw==' };
 // 唯一的漏洞是 GHSA-93q8-gq69-wqmw（high，5.0.1 修補），沒有依賴
 const vulnerable = { name: 'ansi-regex', version: '5.0.0', integrity: 'sha512-bY6fj56OUQ0hU1KjFNDQuJFezqKdrAyFdIevADiqrWHwSlbmBNMHp5ak2f40Pm8JTFyM2mqxkG6ngkHO11f/lg==' };
+// 竄改的 lockfile：記載沒有漏洞的 5.0.1，實際安裝的是上面的 5.0.0。npm ci、npm audit signatures 與 npm audit 都會通過。
+// 網址多一個斜線，registry 照樣接受，但不是慣用的格式，所以要和 registry 比對才會發現
+const tampered = { ...vulnerable, version: '5.0.1', resolved: 'https://registry.npmjs.org/ansi-regex//-/ansi-regex-5.0.0.tgz' };
 const vulnerableId = 'GHSA-93q8-gq69-wqmw';
 
 // tag 只是給人看的，實際用的是 digest
@@ -26,7 +29,7 @@ function npmProject(dependency, { field = 'dependencies', dir = '' } = {}) {
     // 和導入的專案一樣設定下限。runner 預裝的 npm 太舊，被誤用時安裝會失敗
     devEngines: { packageManager: { name: 'npm', version: '>=11.18.0', onFail: 'error' } },
   };
-  const { name, version, integrity } = dependency ?? {};
+  const { name, version, integrity, resolved = `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz` } = dependency ?? {};
   const lockfile = {
     name: manifest.name,
     version: manifest.version,
@@ -37,7 +40,7 @@ function npmProject(dependency, { field = 'dependencies', dir = '' } = {}) {
       ...(dependency && {
         [`node_modules/${name}`]: {
           version,
-          resolved: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+          resolved,
           integrity,
           ...(field === 'devDependencies' && { dev: true }),
         },
@@ -69,6 +72,11 @@ export const cases = {
     entry: 'npm',
     files: npmProject(vulnerable),
     expected: npmBlocked,
+  },
+  'npm-tampered-lockfile': {
+    entry: 'npm',
+    files: npmProject(tampered),
+    expected: { code: 1, output: ['npm 擋下：lockfile 的內容和 registry 上的套件不同', 'ansi-regex@5.0.1（node_modules/ansi-regex）'] },
   },
   // 沒有蓋過這個設定時，npm audit 不連線，直接回報沒有漏洞
   'npm-vulnerable-offline': {

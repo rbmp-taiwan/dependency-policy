@@ -4,7 +4,8 @@ import { bypassOptions, loadBypasses } from '../lib/bypass.mjs';
 import { readSource, retryUnavailable } from '../lib/data-source.mjs';
 import { loadExceptions } from '../lib/exceptions.mjs';
 import { GateFailure } from '../lib/gate-failure.mjs';
-import { fetchFlags, readAdvisories, readSignatures } from '../lib/npm-sources.mjs';
+import { fromRegistry, readLockfile, rejectForeignContent, rejectUndeclaredSources } from '../lib/npm-lockfile.mjs';
+import { fetchFlags, publishedReader, readAdvisories, readSignatures } from '../lib/npm-sources.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
 import { auditCiList } from '../lists/audit-ci.mjs';
 
@@ -26,6 +27,9 @@ const npmFlags = [
   // omit=dev 或 NODE_ENV=production 會略過 dev 依賴；include 優先於 omit
   '--include=dev', '--include=optional', '--include=peer',
 ];
+
+// 專案的 .npmrc 應該已經這樣設定（§3），gate 不依賴它：lockfile 的來源不是 registry 時，安裝就會失敗
+const sourceFlags = ['--allow-git=none', '--allow-remote=none'];
 
 function meetsMinimum(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
@@ -52,18 +56,11 @@ async function rejectWorkspaceFilter(cwd) {
   if (code !== 0) throw new GateFailure(`無法讀取 npm 的設定：${(stderr || stdout).trim()}`);
 }
 
-/** lockfile 裡除了專案自己與它的 workspace，沒有任何套件。npm ci 成功後才能相信，它會確認 lockfile 和 package.json 一致。 */
-function hasNoDependencies(cwd) {
-  // npm 優先採用 npm-shrinkwrap.json，這時 package-lock.json 說的不算
-  if (existsSync(join(cwd, 'npm-shrinkwrap.json'))) return false;
-  let packages;
-  try {
-    ({ packages } = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8')));
-  } catch {
-    return false;
-  }
-  if (typeof packages !== 'object' || packages === null) return false;
-  return Object.entries(packages).every(([path, entry]) => !path.includes('node_modules/') || entry?.link === true);
+/** npm 拒絕 registry 以外的網址時，不會指出是哪個套件。 */
+function describeForeign({ dependencies }, { stderr }) {
+  if (!stderr.includes('EALLOWREMOTE')) return '';
+  const foreign = dependencies.filter(({ resolved, local }) => resolved && !local && !/^https?:\/\/registry\.npmjs\.org\//.test(resolved));
+  return `\n有套件的來源不是設定的 registry。請檢查這些不是來自 npm 官方的套件${foreign.length > 20 ? `（共 ${foreign.length} 個，列出前 20 個）` : ''}：\n${foreign.slice(0, 20).map(({ name, version, location, resolved }) => `  - ${name}@${version}（${location}）：${resolved}`).join('\n')}`;
 }
 
 async function checkSignatures(bypasses, { cwd }) {
@@ -71,6 +68,19 @@ async function checkSignatures(bypasses, { cwd }) {
   if (signatures?.problems.length > 0) {
     throw new GateFailure(`簽章驗證未通過（npm audit signatures），尚未檢查漏洞：\n${signatures.problems.map((problem) => `  - ${problem}`).join('\n')}`);
   }
+}
+
+/** 簽章只證明 registry 上的「名稱@版本」沒有問題，這裡確認 lockfile 安裝的就是它。 */
+async function checkContent(lockfile, bypasses, { cwd }) {
+  const packages = fromRegistry(lockfile.dependencies);
+  if (packages.length > 0) {
+    const source = await readSource('npm-signatures', bypasses, publishedReader(packages, npmFlags, { cwd }));
+    if (source) {
+      rejectForeignContent(lockfile.dependencies, source.published);
+      console.log(`[gate] lockfile 的 ${packages.length} 個套件和 registry 上的內容一致`);
+    }
+  }
+  rejectUndeclaredSources(cwd, lockfile);
 }
 
 /** 由 audit-ci 判斷有沒有超過門檻的漏洞。這時 gate 已經讀到 advisory，所以任何失敗都不能繞過。 */
@@ -102,21 +112,23 @@ export const npmEntry = {
   async run({ 'lockfile-dir': lockfileDir, 'bypass-file': bypassFile }) {
     const cwd = resolve(lockfileDir);
     // 沒有 lockfile 時 npm 可能往上層找到別的專案，所以先確認
-    const lockfile = join(cwd, 'package-lock.json');
-    if (!existsSync(lockfile)) throw new GateFailure(`找不到 lockfile：${lockfile}`);
+    const lockfilePath = join(cwd, 'package-lock.json');
+    if (!existsSync(lockfilePath)) throw new GateFailure(`找不到 lockfile：${lockfilePath}`);
 
     const exceptions = loadExceptions(join(cwd, 'audit-ci.jsonc'), auditCiList);
     const bypasses = loadBypasses(bypassFile);
+    const lockfile = readLockfile(cwd);
 
     await checkToolVersions(cwd);
     await rejectWorkspaceFilter(cwd);
 
-    const install = await runTool('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', ...npmFlags], { cwd });
-    if (install.code !== 0) throw new GateFailure('安裝失敗（npm ci），尚未檢查簽章與漏洞。原因見上方 npm 的輸出。');
+    const install = await runTool('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', ...sourceFlags, ...npmFlags], { cwd });
+    if (install.code !== 0) throw new GateFailure(`安裝失敗（npm ci），尚未檢查簽章與漏洞。原因見上方 npm 的輸出。${describeForeign(lockfile, install)}`);
 
     // 沒有依賴時 npm audit signatures 會以失敗結束
-    if (hasNoDependencies(cwd)) console.log('[gate] lockfile 裡沒有依賴，略過簽章驗證');
+    if (lockfile.dependencies.length === 0) console.log('[gate] lockfile 裡沒有依賴，略過簽章驗證');
     else await checkSignatures(bypasses, { cwd });
+    await checkContent(lockfile, bypasses, { cwd });
 
     // audit-ci 的輸出看不出讀不到的原因，所以 gate 先讀一次，確認讀得到再交給它判斷
     const advisories = await readSource('npm-advisories', bypasses, () => readAdvisories(npmFlags, { cwd }));
