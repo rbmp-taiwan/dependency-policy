@@ -11,7 +11,7 @@ const npmProject = {
 /** 乾淨專案的 npm 替身；overrides 放在前面，優先採用。 */
 const npm = (...overrides) => [
   ...overrides,
-  { args: ['--version'], stdout: '11.17.0\n' },
+  { args: ['--version'], stdout: '11.18.0\n' },
   { args: ['ci'], stdout: 'added 1 package\n' },
   { args: ['audit', 'signatures'], stdout: '1 package has a verified registry signature\n' },
 ];
@@ -152,7 +152,7 @@ test('不認得的子命令擋下，並列出可用的子命令', (t) => {
   assert.doesNotMatch(result.output, /TypeError/);
 });
 
-for (const version of ['11.16.9', '10.9.9']) {
+for (const version of ['11.17.9', '10.9.9']) {
   test(`npm ${version} 低於版本下限時擋下，不開始安裝`, (t) => {
     const result = runGate(t, {
       args: ['npm'],
@@ -161,7 +161,7 @@ for (const version of ['11.16.9', '10.9.9']) {
     });
 
     assert.notEqual(result.code, 0);
-    assert.ok(result.output.includes(version) && result.output.includes('11.17.0'), result.output);
+    assert.ok(result.output.includes(version) && result.output.includes('11.18.0'), result.output);
     assert.equal(steps(result.calls).length, 0);
   });
 }
@@ -204,7 +204,7 @@ test('npm 在 stderr 印警告時，不影響版本檢查', (t) => {
   const result = runGate(t, {
     args: ['npm'],
     cwd: createProject(t, npmProject),
-    tools: { ...cleanTools, npm: npm({ args: ['--version'], stdout: '11.17.0\n', stderr: 'npm warn Unknown project config\n' }) },
+    tools: { ...cleanTools, npm: npm({ args: ['--version'], stdout: '11.18.0\n', stderr: 'npm warn Unknown project config\n' }) },
   });
 
   assert.equal(result.code, 0, result.output);

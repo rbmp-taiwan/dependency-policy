@@ -29,7 +29,7 @@ function runWith(t, list) {
       ...(list === undefined ? {} : { 'audit-ci.jsonc': list }),
     }),
     tools: {
-      npm: [{ args: ['--version'], stdout: '11.17.0\n' }, { args: ['ci'] }, { args: ['audit', 'signatures'] }],
+      npm: [{ args: ['--version'], stdout: '11.18.0\n' }, { args: ['ci'] }, { args: ['audit', 'signatures'] }],
       'audit-ci': [{ args: ['--version'], stdout: '7.1.1\n' }, {}],
     },
   });

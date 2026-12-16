@@ -55,7 +55,7 @@
 | 來源限制 | `.npmrc` 的 `allow-git=none`、`allow-remote=none` |
 | 簽章驗證 | `npm audit signatures`，在 `npm` 入口裡執行 |
 
-- **`devEngines.packageManager`**：`{ "name": "npm", "version": ">=11.17.0", "onFail": "error" }`。npm 太舊時，上面的設定會被默默略過。
+- **`devEngines.packageManager`**：`{ "name": "npm", "version": ">=11.18.0", "onFail": "error" }`。npm 太舊時，上面的設定會被默默略過；`npm install-scripts` 從 11.18.0 才有。
 - **Dockerfile** 的 builder stage 要把 `.npmrc` 和 `package.json`、`package-lock.json` 一起 `COPY`。
 - **不採用**：
   - `ignore-scripts=true`：連 workspace 的 `prepare` 也會略過。

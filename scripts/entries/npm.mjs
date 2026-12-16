@@ -5,8 +5,8 @@ import { GateFailure } from '../lib/gate-failure.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
 import { auditCiList } from '../lists/audit-ci.mjs';
 
-// 低於這個版本的 npm 會默默略過 .npmrc 的供應鏈防護設定，專案的 devEngines 也會讓安裝失敗
-const minimumNpm = [11, 17, 0];
+// 和 devEngines 的下限一致（docs/adr/0002-dependency-policy-npm.md §3）。太舊的 npm 會默默略過供應鏈防護設定，也沒有 npm install-scripts
+const minimumNpm = [11, 18, 0];
 
 // 版本只釘在 package.json 一處
 const pinnedAuditCi = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).dependencies['audit-ci'];
