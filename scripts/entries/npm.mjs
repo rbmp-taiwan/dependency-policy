@@ -6,7 +6,7 @@ import { readSource, retryUnavailable } from '../lib/data-source.mjs';
 import { loadExceptions } from '../lib/exceptions.mjs';
 import { GateFailure } from '../lib/gate-failure.mjs';
 import { fromRegistry, readLockfile, rejectForeignContent, rejectUndeclaredSources } from '../lib/npm-lockfile.mjs';
-import { fetchFlags, publishedReader, probeAdvisories, readSignatures } from '../lib/npm-sources.mjs';
+import { fetchFlags, probeAdvisories, publishedReader, readSignatures } from '../lib/npm-sources.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
 import { sources } from '../lib/sources.mjs';
 import { auditCiList } from '../lists/audit-ci.mjs';
@@ -30,8 +30,12 @@ const npmFlags = [
   '--include=dev', '--include=optional', '--include=peer',
 ];
 
-// 專案的 .npmrc 應該已經這樣設定（§3），gate 不依賴它：lockfile 的來源不是 registry 時，安裝就會失敗
-const sourceFlags = ['--allow-git=none', '--allow-remote=none'];
+const installFlags = [
+  // 專案的 .npmrc 應該已經這樣設定（§3），gate 不依賴它：lockfile 的來源不是 registry 時，安裝就會失敗
+  '--allow-git=none', '--allow-remote=none',
+  // 其他方式不把套件放在 lockfile 記載的位置，安裝後就找不到它們的 package.json
+  '--install-strategy=hoisted',
+];
 
 async function checkToolVersions(cwd) {
   const npm = await readVersion('npm', { cwd });
@@ -118,7 +122,7 @@ export const npmEntry = {
     await checkToolVersions(cwd);
     await rejectWorkspaceFilter(cwd);
 
-    const install = await runTool('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', ...sourceFlags, ...npmFlags], { cwd });
+    const install = await runTool('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', ...installFlags, ...npmFlags], { cwd });
     if (install.code !== 0) throw new GateFailure(`安裝失敗（npm ci），尚未檢查簽章與漏洞。原因見上方 npm 的輸出。${describeForeign(lockfile, install)}`);
 
     // 沒有依賴時 npm audit signatures 會以失敗結束

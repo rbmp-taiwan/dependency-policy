@@ -242,7 +242,7 @@ test('repo 裡的檔案要有人指定才採用，並在 log 註明沒有比對'
 test('安裝時不接受 git 與 registry 以外的網址，不依賴專案的 .npmrc；失敗時列出可能的套件', (t) => {
   const foreign = { ...lockedLodash, resolved: 'https://evil.example/lodash/-/lodash-4.17.11.tgz' };
   // 取自真實的 npm 11.21.3，沒有指出是哪個套件
-  const refused = { args: ['ci'], includes: ['--allow-git=none', '--allow-remote=none'], stderr: 'npm error code EALLOWREMOTE\nnpm error Fetching packages of type "remote" have been disabled\n', code: 1 };
+  const refused = { args: ['ci'], includes: ['--allow-git=none', '--allow-remote=none', '--install-strategy=hoisted'], stderr: 'npm error code EALLOWREMOTE\nnpm error Fetching packages of type "remote" have been disabled\n', code: 1 };
 
   assertBlocked(run(t, { 'node_modules/lodash': foreign }, { responses: [refused] }), /安裝失敗/, /lodash@4\.17\.11.*evil\.example/);
 });

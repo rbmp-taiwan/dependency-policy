@@ -17,7 +17,7 @@
 對一份 lockfile 依序執行：
 
 1. 驗證 `audit-ci.jsonc` 與 `gate-bypass.yaml`，並檢查 lockfile 自身的內容（見下文）
-2. `npm ci --ignore-scripts --allow-git=none --allow-remote=none`：gate 只為了驗證簽章才安裝，不需要執行任何安裝腳本；來源限制不依賴專案的 `.npmrc`
+2. `npm ci --ignore-scripts --allow-git=none --allow-remote=none --install-strategy=hoisted`：gate 只為了驗證簽章才安裝，不需要執行任何安裝腳本；來源限制不依賴專案的 `.npmrc`
 3. `npm audit signatures`，再比對 lockfile 與 registry 的內容（見下文）
 4. `audit-ci`（版本釘住，門檻 high）。gate 自己讀取並驗證 `audit-ci.jsonc` 後，只把有效的 ID 交給 audit-ci；檔案裡的其他設定一律不採用，所以專案無法用它放寬 gate
 

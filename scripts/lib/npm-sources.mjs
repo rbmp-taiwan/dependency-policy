@@ -70,8 +70,13 @@ export async function readSignatures(flags, { cwd }) {
 const packBatchSize = 25;
 const packConcurrency = 8;
 
-// 下載時 npm 已經比對過冷卻期與來源；這裡查的是 registry 自己提供的內容，這兩個設定會讓查詢失敗
-const packFlags = ['--dry-run', '--ignore-scripts', '--min-release-age=0', '--allow-remote=all'];
+const packFlags = [
+  '--dry-run', '--ignore-scripts',
+  // 冷卻期與來源限制在安裝時已經套用；這裡查的是 registry 自己提供的內容，這兩個設定會讓查詢失敗
+  '--min-release-age=0', '--allow-remote=all',
+  // 其他平台的套件要下載整個 tarball，可能有上百 MB，所以等得比其他請求久
+  '--fetch-retries=0', '--fetch-timeout=120000',
+];
 
 /** 分成幾組，同名的套件放在不同組，因為 npm 12 的輸出以名稱為 key。 */
 function toBatches(packages) {
@@ -97,7 +102,7 @@ export function publishedReader(packages, flags, { cwd }) {
   let pending = toBatches(unique);
 
   async function readBatch(ids) {
-    const { code, report, error, description } = await runNpmJson(['pack', '--json', ...packFlags, ...flags, ...fetchFlags, '--', ...ids], { cwd });
+    const { code, report, error, description } = await runNpmJson(['pack', '--json', ...packFlags, ...flags, '--', ...ids], { cwd });
     if (outageCode.test(error.code)) return description;
     const found = new Map(code === 0 ? Object.values(report ?? {}).map((item) => [item?.id, item]) : []);
     for (const id of ids) {
