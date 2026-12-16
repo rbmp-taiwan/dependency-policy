@@ -45,7 +45,6 @@ function dryRun(override) {
 }
 
 const upgrades = (branch) => branch.upgrades
-  .filter((u) => u.updateType !== 'lockFileMaintenance')
   .map((u) => `${u.manager} ${u.depName} ${u.updateType} ${u.newValue}`)
   .sort();
 
@@ -115,10 +114,8 @@ describe('只引用 preset 一行的專案', () => {
     assert.notEqual(config.toolSettings?.minimumReleaseAgeExcludeSecurityUpdates, true);
   });
 
-  it('lock file maintenance 不自動合併', () => {
-    const maintenance = branches.find((b) => b.isLockFileMaintenance);
-    assert.equal(maintenance.automerge, false);
-    assert.deepEqual(maintenance.schedule, ['* * * * 1']);
+  it('不開 lock file maintenance 的 PR', () => {
+    assert.deepEqual(branches.filter((b) => b.isLockFileMaintenance).map((b) => b.branchName), []);
   });
 });
 

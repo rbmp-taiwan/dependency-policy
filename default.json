@@ -8,7 +8,8 @@
   "automergeType": "pr",
   "platformAutomerge": false,
   "lockFileMaintenance": {
-    "schedule": ["* * * * 1"]
+    "description": "Renovate 不能把它和其他升級合成同一個 PR，所以關閉",
+    "enabled": false
   },
   "vulnerabilityAlerts": {
     "description": "Renovate 預設讓安全修補略過冷卻期，這裡改成照樣等 3 天；不受 schedule 限制則維持預設",
