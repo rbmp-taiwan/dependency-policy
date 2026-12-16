@@ -1,0 +1,23 @@
+# 依賴政策：Renovate 只在這個 workflow 綠燈時自動合併升級 PR。
+# 這裡執行的是還沒有人看過的第三方升級，所以只用 pull_request 觸發，也不提供任何正式環境的機密。
+name: dependency-policy
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@__SHA__ # __TAG__
+        with:
+          persist-credentials: false
+      # __PR_STEPS__

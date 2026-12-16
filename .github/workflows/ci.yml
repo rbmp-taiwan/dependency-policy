@@ -26,3 +26,5 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
+      # 導入 skill 的 workflow 範本。放在 npm test 以外，因為需要 Docker
+      - run: npm run test:workflows

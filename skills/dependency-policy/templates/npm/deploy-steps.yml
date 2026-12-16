@@ -1,0 +1,4 @@
+# 依賴政策：有 high／critical 漏洞或簽章不符就停在這裡，不部署
+- uses: rbmp-taiwan/dependency-policy/npm@__SHA__ # __TAG__
+  with:
+    lockfile-dir: __LOCKFILE_DIR__
