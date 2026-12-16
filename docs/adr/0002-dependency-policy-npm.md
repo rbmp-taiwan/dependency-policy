@@ -19,16 +19,28 @@
 1. 驗證 `audit-ci.jsonc` 與 `gate-bypass.yaml`
 2. `npm ci --ignore-scripts`：gate 只為了驗證簽章才安裝，不需要執行任何安裝腳本
 3. `npm audit signatures`
-4. `audit-ci`（版本釘住，`"high": true`，讀 `audit-ci.jsonc`）
+4. `audit-ci`（版本釘住，門檻 high）。gate 自己讀取並驗證 `audit-ci.jsonc` 後，只把有效的 ID 交給 audit-ci；檔案裡的其他設定一律不採用，所以專案無法用它放寬 gate
 
-步驟 2–4 都明確納入 dev、optional、peer 依賴（`--include=dev --include=optional --include=peer`；`audit-ci` 用 `extra-args` 轉交）。專案設了 `omit=dev`，或環境有 `NODE_ENV=production` 時，npm 會默默略過 dev 依賴，漏洞就查不到。
+**沒有依賴的專案**：lockfile 裡除了專案自己與它的 workspace，沒有任何套件時，略過步驟 3，因為 `npm audit signatures` 在這種專案會以失敗結束。只依 lockfile 的內容判斷，不看 npm 的訊息：依賴沒裝好時，npm 也會印出類似的訊息。其他步驟照常執行，包括驗證例外清單與繞過紀錄。
+
+**不受 npm 設定影響**：下列設定寫在 `.npmrc` 或環境變數時，npm 會少查依賴，或完全不查卻回報沒有漏洞。步驟 2–4 都用命令列參數蓋過（`audit-ci` 用 `extra-args` 轉交）：
+
+| 設定 | 影響 | 參數 |
+|---|---|---|
+| `omit`、`NODE_ENV=production` | 略過 dev 等依賴 | `--include=dev --include=optional --include=peer` |
+| `offline=true` | 不查漏洞 | `--offline=false` |
+| `workspaces=false` | 略過 workspace 的依賴 | `--workspaces=null`（還原成預設值） |
+| 上層目錄的專案把這個目錄列為 workspace | 改查上層的 lockfile | `--prefix=.` |
+| `workspace=<名稱>` | 只查列出的 workspace | 沒有參數能蓋過，gate 直接失敗 |
 
 **資料源**（0001 §4 的 `source` 名稱）：
 
 | `source` | 資料源 |
 |---|---|
 | `npm-advisories` | `audit-ci`／`npm audit` 讀取的 advisory API |
-| `npm-signatures` | `npm audit signatures` 讀取的 registry key |
+| `npm-signatures` | `npm audit signatures` 讀取的所有來源：Sigstore TUF（`tuf-repo-cdn.sigstore.dev`，官方 registry 的公鑰從這裡取）、registry 的公鑰、每個套件的 metadata，以及來源證明（attestation） |
+
+**讀不到與檢查到問題的區分**：npm 和 audit-ci 在兩種情況的結束碼都是 1，所以 gate 依 `npm --json` 的輸出判斷。HTTP 5xx、429、逾時、連線或 DNS 失敗、回應不是 JSON，以及下載 Sigstore TUF 失敗，算讀不到；其他（例如 401、404、憑證錯誤、找不到公鑰）不能繞過。advisory API 回應 200 但內容是空的時，和沒有漏洞無法區分，接受這個風險。
 
 ### 2. 例外清單：`audit-ci.jsonc`（0001 §3）
 
@@ -78,7 +90,7 @@ npm install <pkg>@<ver> --min-release-age-exclude=<pkg>
 
 ### 6. pre-push（0001 §4）
 
-選用，用 husky。只跑 `npm audit signatures` 與 `audit-ci`，兩者都和第 1 節一樣明確納入 dev、optional、peer 依賴；不跑驗證腳本：例外過期時 audit-ci 會讓那筆失效，pre-push 仍然會失敗。
+選用，用 husky。只跑 `npm audit signatures` 與 `audit-ci`，兩者都帶上第 1 節的命令列參數；不跑驗證腳本：例外過期時 audit-ci 會讓那筆失效，pre-push 仍然會失敗。
 
 ### 7. PR workflow 的預設驗證指令（0001 §6）
 
