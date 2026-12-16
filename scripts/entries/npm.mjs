@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { loadExceptions } from '../lib/exceptions.mjs';
 import { GateFailure } from '../lib/gate-failure.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
+import { auditCiList } from '../lists/audit-ci.mjs';
 
 // 低於這個版本的 npm 會默默略過 .npmrc 的供應鏈防護設定，專案的 devEngines 也會讓安裝失敗
 const minimumNpm = [11, 17, 0];
@@ -39,6 +41,8 @@ export const npmEntry = {
     const lockfile = join(cwd, 'package-lock.json');
     if (!existsSync(lockfile)) throw new GateFailure(`找不到 lockfile：${lockfile}`);
 
+    const exceptions = loadExceptions(join(cwd, 'audit-ci.jsonc'), auditCiList);
+
     await checkToolVersions(cwd);
 
     const install = await runTool('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', ...includeAll], { cwd });
@@ -50,6 +54,8 @@ export const npmEntry = {
     const audit = await runTool('audit-ci', [
       '--high',
       '--package-manager', 'npm',
+      // 只轉交驗證過的 ID，不讓 audit-ci 讀這份檔案，檔案裡的其他設定就不會影響 gate
+      ...(exceptions.length > 0 ? ['--allowlist', ...exceptions.map(({ id }) => id)] : []),
       // audit-ci 規定轉交給 npm 的參數前面要加反斜線
       '--extra-args', ...includeAll.map((arg) => `\\${arg}`),
     ], { cwd });
