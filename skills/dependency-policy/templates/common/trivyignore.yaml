@@ -1,0 +1,12 @@
+# 依賴政策：映像的例外清單，部署 gate 與每週重掃共用。
+# 每筆一個 CVE，purls 以外的欄位全部必填；severity 是 critical 時最長 7 天，high 最長 30 天：
+#   - id: CVE-xxxx-xxxxx
+#     statement: 理由
+#     severity: high
+#     added: <今天>
+#     expired_at: <到期日>
+#     purls: [pkg:deb/debian/apt]
+# 日期格式 YYYY-MM-DD，不加引號。過期會擋下部署：修補後刪除。
+# 只有上游仍未修補時才能續期：added 改成當天，expired_at 照同樣的時限重算，statement 補上「上游未修補」與追蹤連結。
+# purls 限定套件，不寫就放行這個 CVE 影響的所有 OS 套件。語言 runtime 的漏洞一定要寫，例如 [pkg:generic/node]
+vulnerabilities: []

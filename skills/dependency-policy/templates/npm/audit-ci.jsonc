@@ -1,0 +1,8 @@
+{
+  "high": true,
+  // 例外清單。每筆一個 GHSA，欄位全部必填；severity 是 critical 時最長 7 天，high 最長 30 天：
+  // { "GHSA-xxxx-xxxx-xxxx": { "active": true, "notes": "理由", "severity": "high", "added": "<今天>", "expiry": "<到期日>" } }
+  // 日期格式 YYYY-MM-DD。過期會擋下部署：修補後刪除。
+  // 只有上游仍未修補時才能續期：added 改成當天，expiry 照同樣的時限重算，notes 補上「上游未修補」與追蹤連結
+  "allowlist": []
+}

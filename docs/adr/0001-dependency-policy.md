@@ -193,6 +193,7 @@
   - 設 `concurrency` 加 `cancel-in-progress`，並快取套件。
   - 私人 repo 的 Actions 分鐘數由 PR workflow、每週重掃與經 Actions 的部署 gate 共用，導入時要估算是否在方案額度內。
 - **自動合併的條件**：PR workflow 至少要跑型別檢查、測試、build 其中一項。三項都沒有時，綠燈只代表 gate 通過，等於 `ignoreTests: true`，所以這種專案設 `automerge: false`，升級 PR 一律人工合併，並寫進導入 ADR。之後補上驗證指令，重跑 skill 就會開回自動合併。
+  - 有多份 lockfile 時，每份各自判斷：沒有驗證指令的那一份另開 PR、人工合併，其他照常自動合併。
 - **既有漏洞會讓所有 PR 一起卡住，這是可以接受的。** 掃描器查整棵依賴樹，和這次升級無關的 high 以上漏洞也會讓 PR 紅燈。部署 gate 本來就會被同一筆漏洞擋住，所以不另外比對「這次新增的漏洞」。
 - **基準分支**：用 `baseBranchPatterns` 指向專案實際的開發分支。
 - **不在 GitHub 端強制「CI 綠燈才合併」當作硬擋**。付費方案上有走 PR 的 repo 可以另外加 branch protection。
@@ -253,8 +254,8 @@
 - **取資料失敗**（GitHub、Trivy DB、registry）時，工作直接失敗，issue 不變動，由 Actions 原生的失敗通知提醒。重掃不理會 `gate-bypass.yaml`：它不擋任何部署，失敗本身就是要提醒的事。
 - **GCP 權限**：
   - 用 GitHub Actions 的 WIF pool。每個專案一個專用的唯讀 SA，權限只有 `run.viewer` 和映像所在 AR repository 的 `artifactregistry.reader`。
-  - 用 `principalSet://…/attribute.repository/<owner>/<repo>` 綁到該 repo。
-  - provider 的 `attributeCondition` 明列允許的 repo。不用 `repository_owner`，因為有個人帳號下的 repo。
+  - 用 `principalSet://…/attribute.repository_id/<repo ID>` 綁到該 repo。
+  - provider 的 `attributeCondition` 明列允許的 repo，也用數字 ID。不用名稱，因為 repo 或帳號刪除、改名後，別人可以註冊同樣的名稱來冒用。不用 `repository_owner`，因為有個人帳號下的 repo。
 - Vercel 與 VM 管道沒有映像，不需要重掃。依賴的新 CVE 由 Dependabot alerts 加 Renovate 負責。
 
 ### 10. 中央 repo
@@ -295,7 +296,7 @@
   - preset：`#vX.Y.Z`
   - gate 映像：`:vX.Y.Z@sha256:…`
 - 整套規則（所有生態系）共用一組 tag。
-- Renovate 把三處的升級合成一個 PR。導入 ADR 只記錄導入時的版本，不另外放版本標記檔。
+- Renovate 把三處的升級合成一個 PR。導入 ADR 記錄導入時的版本，重跑 skill 時在同一行加上或更新最近一次重跑的版本；不另外放版本標記檔。
 - **semver 的意義**：
   - **major**：
     - 判斷：已導入的專案需要更改複製進來的檔案，或者現有專案的 gate 可能開始失敗（新的檢查、更嚴的門檻）。中央 repo 搬家也算。

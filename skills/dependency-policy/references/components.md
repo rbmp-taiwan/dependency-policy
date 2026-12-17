@@ -1,0 +1,73 @@
+# 共通元件
+
+「引用」是專案只釘版本，邏輯留在中央 repo；「複製」是從 `templates/` 寫進專案，之後由專案維護。生態系與管道另有的元件在各自的參考檔。
+
+## 元件
+
+| 元件 | 方式 | 適用 | 內容 |
+|---|---|---|---|
+| Renovate 設定 | 複製外殼、引用 preset | 全部 | `templates/common/renovate.template.json` 寫成 `renovate.json`，規則見下方「Renovate」 |
+| PR workflow | 複製外殼、引用 action | 全部 | `templates/common/pr.yml` 寫成 `.github/workflows/dependency-policy.yml`，規則見下方「PR workflow」 |
+| pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。已有 pre-push 時保留原本的內容，加在它**成功結束之前**：結尾若是 `exit 0` 或 `exec`，加在那一行前面，否則永遠不會執行。專案用別的 hook 工具或自己的 `core.hooksPath` 時，照那個方式加，不安裝新工具，並記為偏離 |
+| 導入 ADR | 複製 | 全部 | `templates/common/adoption-adr.md`，步驟 6 寫入 |
+| 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR。維護者要保留時，手動清單加一項「決定何時移除」，合併之後，負責人是維護者 |
+| `gate-bypass.yaml` | 不寫入 | — | 只在資料源中斷時由維護者手寫。計畫不列，導入 ADR 的範本已附上寫法的連結 |
+| 安裝 Mend Renovate app | 手動清單，合併之後 | 全部 | 裝在 repo 的擁有者底下並選取這個 repo。負責人：擁有者帳號或組織的管理者 |
+| 開啟 Dependabot alerts | 手動清單，合併之後 | 個人帳號的 repo；組織的 repo 問維護者是否已由組織統一開啟 | Renovate 靠它得知新的漏洞。只開 alerts，security updates 保持關閉。負責人：repo 的管理者 |
+
+## Renovate
+
+- 專案已有 Renovate 設定時改那一份：`extends` 加入中央 preset，並逐項列出和 preset 衝突的既有設定，由維護者決定移除或記為偏離。
+- `__DEV_BRANCH__` 是維護者回答的開發分支。Renovate 只讀**預設分支**上的設定，所以開發分支不是預設分支時，手動清單加一項「確認 `renovate.json` 已進入預設分支」，合併之後，負責人是維護者。
+- **自動合併至少要有一項驗證指令在 PR workflow 裡**（型別檢查、測試、build 任一），而且**每份 lockfile 各自判斷**：別的 lockfile 的測試不能證明這一份的升級沒問題。在計畫與導入 ADR 寫明哪些不自動合併與原因。
+  - 全部都沒有、或維護者拒絕了 PR workflow：在最上層加 `"automerge": false`，會關掉 preset 的所有自動合併。
+  - 只有部分 lockfile 沒有：每一份在 `packageRules` 加一條下方的規則。`groupName` 不能省：preset 把非 major 合成一個 PR，裡面只要有一項不自動合併，整個 PR 就不會自動合併。lockfile 在根目錄時，`matchFileNames` 改成列出它的 `package.json` 與每個 workspace 的 `package.json`。
+- 開發分支同時是部署分支時，自動合併的升級會直接部署，在計畫裡說明。
+
+```json
+{
+  "description": "__LOCKFILE_DIR__ 沒有驗證指令，升級由人合併",
+  "matchFileNames": ["__LOCKFILE_DIR__/**"],
+  "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+  "groupName": "non-major dependencies (__LOCKFILE_DIR__)",
+  "automerge": false
+}
+```
+
+## PR workflow
+
+1. 把每個生態系的 `templates/<生態系>/pr-steps.yml` 接在 `# __PR_STEPS__` 的位置，取代那一行並對齊縮排。有多份 lockfile 時，`actions/cache` 與 `setup-node` 只留一份，每份 lockfile 各一個生態系入口、各自安裝與驗證；所有入口都排在 `setup-node` 之前。
+2. 偵測到的驗證指令全部列進計畫，讓維護者勾選。先在本機各跑一次：原本就失敗的放進 workflow 會讓升級 PR 永遠紅燈，所以告訴維護者，由他選擇修好或不放。每個指令各用一個 step，失敗時看得出是哪一項；環境變數也只寫在需要它的那個 step。
+3. **這個 workflow 不引用正式環境的機密**，因為它執行的是還沒有人看過的第三方升級碼。指令需要機密或外部服務時，在計畫裡標出來，由維護者選擇拿掉或改用寫在 `env` 的假值，原因記入導入 ADR。能放進來的只有安裝私有套件的唯讀 token，規則見生態系參考檔。
+4. 既有的 PR workflow 已經跑同樣的指令時，指出重複，由維護者決定留哪一邊。
+5. 私人 repo：估算每月的 Actions 分鐘數（升級 PR 每週約 1–3 個、加上人工 PR 與部署，乘上每次的分鐘數；gate 每次約 1–2 分鐘），標明哪些數字是假設，寫進計畫。
+
+## 代入值
+
+範本裡的 `__名稱__` 在寫入時代入，只查用得到的；計畫裡寫出查到的版本，SHA 可以先寫成 `<SHA>`。查不到就停下來告訴維護者，不用記憶中的值。
+
+| 代入值 | 內容 |
+|---|---|
+| `__VERSION__` | 規則版本，見 SKILL.md |
+| `__SHA__`、`__TAG__` | 依同一行的 `uses:` 各自查詢，見下方 |
+| `__GATE_IMAGE__` | gate 映像，見下方 |
+| `__DEV_BRANCH__` | 開發分支 |
+| `__PR_STEPS__`、`__DEPLOY_STEPS__` | 整行換成生態系的步驟範本 |
+
+生態系與管道專用的代入值寫在各自的參考檔。
+
+**action**：`rbmp-taiwan/dependency-policy/…` 的 tag 是 `__VERSION__`；其他 action 用最新的正式版 tag（`gh api repos/<owner>/<repo>/releases/latest --jq .tag_name`）。再查 tag 對應的 commit：
+
+```sh
+git ls-remote https://github.com/<owner>/<repo> "refs/tags/<tag>" "refs/tags/<tag>^{}"
+```
+
+有 `^{}` 那一行就用它的 SHA，沒有就用唯一的那一行。專案已經用 SHA 釘住同一個 action 時，沿用專案的版本。專案原有、只釘 tag 的 action 不用動，Renovate 會開 PR 釘成 SHA。
+
+**gate 映像**：`ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__@<digest>`，digest 是這個指令輸出的最上層 `digest`（`manifests` 裡的不是）：
+
+```sh
+docker buildx imagetools inspect ghcr.io/rbmp-taiwan/dependency-policy-gate:__VERSION__ --format '{{json .Manifest}}'
+```
+
+映像只有 linux/amd64。

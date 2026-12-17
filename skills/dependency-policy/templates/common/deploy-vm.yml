@@ -1,0 +1,43 @@
+name: deploy
+
+on:
+  push:
+    branches: [__DEPLOY_BRANCH__]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # 不指定 ref：gate 檢查的要和 VM 部署的是同一個 commit（github.sha）
+      - uses: actions/checkout@__SHA__ # __TAG__
+        with:
+          persist-credentials: false
+      # __DEPLOY_STEPS__
+      - name: 部署到 VM
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_TARGET: ${{ secrets.SSH_TARGET }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy "$SSH_TARGET" bash -s -- "$GITHUB_SHA" <<'REMOTE'
+          # 腳本從 stdin 送到 VM。用大括號包住，bash 會先讀完整段才執行；指令的 stdin 改成空的，才不會讀走後面的腳本
+          {
+            set -eu
+            cd __APP_DIR__
+            # 部署 gate 檢查過的那個 commit，不是分支最新的 commit
+            git fetch origin "$1"
+            git checkout --detach "$1"
+            __RELEASE_COMMANDS__
+          } < /dev/null
+          REMOTE

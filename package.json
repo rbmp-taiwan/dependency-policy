@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\"",
-    "test:smoke": "node test/smoke/run.mjs"
+    "test:smoke": "node test/smoke/run.mjs",
+    "test:workflows": "node --test test/skill/actionlint.mjs"
   },
   "engines": {
     "node": ">=22.9.0"

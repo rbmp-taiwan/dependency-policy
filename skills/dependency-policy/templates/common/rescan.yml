@@ -1,0 +1,72 @@
+# 依賴政策：每週檢查 Cloud Run 上正在接流量的映像，每個服務的漏洞各用一張 issue 追蹤。
+# 查到漏洞時這個 workflow 仍然成功；失敗代表這次沒有查完，issue 沒有更新。
+name: dependency-policy-rescan
+
+on:
+  schedule:
+    - cron: '17 1 * * 1' # 台北時間每週一 09:17
+  workflow_dispatch:
+
+permissions: {}
+
+# 同一個服務同時重掃兩次會重複開 issue
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  rescan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+      id-token: write # 用 WIF 登入 GCP
+    strategy:
+      fail-fast: false
+      matrix:
+        # 每個服務一筆。project、region、service 組成 issue 的標題，改掉會另外開一張並重新計算期限
+        include:
+          - project: __PROJECT_ID__
+            region: __REGION__
+            service: __SERVICE__
+            runtime: '__RUNTIME__'
+    steps:
+      # 重掃用的例外清單就是部署 gate 的 .trivyignore.yaml
+      - uses: actions/checkout@__SHA__ # __TAG__
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@__SHA__ # __TAG__
+        with:
+          workload_identity_provider: __WIF_PROVIDER__
+          service_account: __RESCAN_SERVICE_ACCOUNT__
+      - name: 拉取正在接流量的映像
+        id: image
+        env:
+          PROJECT: ${{ matrix.project }}
+          REGION: ${{ matrix.region }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          target=("--project=$PROJECT" "--region=$REGION" --format=json)
+          # 只有 tag、沒有流量的 revision 不算
+          revision=$(gcloud run services describe "$SERVICE" "${target[@]}" |
+            jq -r '[.status.traffic[]? | select((.percent // 0) > 0) | .revisionName] | unique | join(" ")')
+          case "$revision" in
+            '') echo "::error::$SERVICE 沒有接流量的 revision"; exit 1 ;;
+            *' '*) echo "::error::$SERVICE 的流量分給多個 revision（$revision），一次只能檢查一個。流量集中後再手動執行"; exit 1 ;;
+          esac
+          image=$(gcloud run revisions describe "$revision" "${target[@]}" | jq -r '.status.imageDigest // ""')
+          case "$image" in
+            *@sha256:*) ;;
+            *) echo "::error::查不到 $revision 的映像 digest"; exit 1 ;;
+          esac
+          gcloud auth print-access-token |
+            docker login --username=oauth2accesstoken --password-stdin "https://${image%%/*}"
+          docker pull "$image"
+          echo "ref=$image" >> "$GITHUB_OUTPUT"
+      - uses: rbmp-taiwan/dependency-policy/container@__SHA__ # __TAG__
+        with:
+          image: ${{ steps.image.outputs.ref }}
+          runtime: ${{ matrix.runtime }}
+          rescan-service: ${{ matrix.project }}/${{ matrix.region }}/${{ matrix.service }}

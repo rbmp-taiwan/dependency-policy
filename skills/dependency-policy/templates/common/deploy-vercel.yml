@@ -1,0 +1,49 @@
+name: deploy
+
+on:
+  push:
+    branches: [__DEPLOY_BRANCH__]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # renovate: datasource=npm depName=vercel
+      VERCEL_CLI_VERSION: __VERCEL_VERSION__
+    steps:
+      # 不指定 ref：gate 檢查的要和部署的是同一個 commit（github.sha）
+      - uses: actions/checkout@__SHA__ # __TAG__
+        with:
+          persist-credentials: false
+      # __DEPLOY_STEPS__
+      - uses: actions/setup-node@__SHA__ # __TAG__
+        with:
+          node-version: '__NODE_VERSION__'
+          package-manager-cache: false
+      # gate 留下的套件沒有跑過安裝腳本，vercel build 自己的安裝也不會補跑，所以先重新安裝
+      - run: __INSTALL_COMMAND__
+        working-directory: __LOCKFILE_DIR__
+      - run: npm install --global "vercel@$VERCEL_CLI_VERSION"
+      - name: 取得專案設定與環境變數
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: vercel pull --yes --environment=production
+      # 這一步會執行第三方套件，所以不提供 token
+      - run: vercel build --prod
+      # --prebuilt：上傳這裡 build 的結果，Vercel 不會重新安裝與 build
+      - name: 部署到 Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: vercel deploy --prebuilt --prod
