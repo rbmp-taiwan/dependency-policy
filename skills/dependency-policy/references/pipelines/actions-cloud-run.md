@@ -26,10 +26,11 @@ Dockerfile、例外清單與重掃和其他 Cloud Run 管道相同，在 [docker
 | 同一個 job | 修改 | 只在兩種 gate、build、push 分散在不同 job 時。`container` gate 只看得到同一個 job 的 Docker daemon；push 的也必須是檢查過的那一個映像，不能在另一個 job 重新 build。deploy 可以留在別的 job，用 `needs` 等它 |
 | 拆開 build 與 push | 修改 | 只在原本一步完成時，見下方 |
 | gate 失敗就停下 | 修改 | gate 步驟不加 `continue-on-error`；後面的 push 與 deploy 不加 `if: always()` |
-| 憑證檔不進映像 | 修改 | `google-github-actions/auth` 會在工作目錄寫入 `gha-creds-*.json`。把登入移到 build 之後；build 需要先登入（例如私有的基底映像）時，在 `.dockerignore` 與 `.gitignore` 加 `gha-creds-*.json` |
+| 憑證檔不進映像 | 修改 | `google-github-actions/auth` 會在工作目錄寫入 `gha-creds-*.json`。把登入移到 `container` gate 之後，依賴登入的步驟（例如 `gcloud auth configure-docker`、`docker login`）一起移；build 需要先登入（例如私有的基底映像）時，在 `.dockerignore` 與 `.gitignore` 加 `gha-creds-*.json` |
 | `permissions` | 修改 | workflow 沒有設定時加 `contents: read`，用 WIF 登入再加 `id-token: write`。已有的設定保留 |
 | `concurrency`，不取消進行中的部署 | 修改 | workflow 沒有設定時。兩次部署同時跑，較舊的可能後完成而蓋掉較新的 |
-| 建立部署用的 SA 與 WIF | 手動清單，合併之前 | 只在還沒有能用的登入方式時。負責人：GCP 專案管理者 |
+| 建立部署用的 SA 與 WIF | 手動清單，合併之前 | 只在還沒有能用的登入方式時，見下方。負責人：GCP 專案管理者 |
+| 部署的 WIF 改用 repo ID | 手動清單，合併之後 | 只在部署的 SA 用 repo 名稱綁定（`attribute.repository/…`）時，見下方。負責人：GCP 專案管理者 |
 | 看著第一次部署 | 手動清單，合併之後 | 看兩種 gate 的 log、服務有沒有正常啟動。負責人：維護者 |
 | 停用其他部署途徑 | 手動清單，合併之後 | 手動部署與 Cloud Build trigger 會繞過 gate。負責人：GCP 專案管理者 |
 
@@ -41,6 +42,13 @@ Dockerfile、例外清單與重掃和其他 Cloud Run 管道相同，在 [docker
 - `__IMAGE__`：專案原本的映像路徑與 tag，例如 `<location>-docker.pkg.dev/<專案 ID>/<repository>/<映像>:${{ github.sha }}`。
 - `__DEPLOY_SERVICE_ACCOUNT__`：專案原本部署用的 SA。
 - `__WIF_PROVIDER__`、`__PROJECT_ID__`、`__SERVICE__`、`__REGION__`、`__RUNTIME__`：見 [cloud-run-rescan.md](../cloud-run-rescan.md)。部署已有 WIF pool 與 provider 時，重掃沿用同一個 provider，只另建唯讀的 SA；部署的 SA 能改服務，不給每週重掃用。
+
+### 部署用的 SA 與 WIF
+
+pool、provider 與綁定的指令和 [cloud-run-rescan.md](../cloud-run-rescan.md#唯讀-sa-與-wif) 相同，一樣用數字的 `repository_id`。差別只有：
+
+- **SA 另外建一個**，和重掃的唯讀 SA 分開。角色是服務所在專案的 `roles/run.developer`、映像所在 repository 的 `roles/artifactregistry.writer`，以及服務執行身分那個 SA 上的 `roles/iam.serviceAccountUser`。服務要由 workflow 設成公開存取時，`run.developer` 不夠，和管理者確認。
+- **部署已經用名稱綁定時**不用趕在合併之前改。順序是：provider 加上 `attribute.repository_id` 的對應、為部署的 SA 加上 `attribute.repository_id/<repo ID>` 的綁定、確認部署成功，最後才刪除名稱的綁定。先刪會讓部署失敗。同一個 provider 也給重掃用時，第一步和重掃的項目一起做。
 
 ### 拆開 build 與 push
 

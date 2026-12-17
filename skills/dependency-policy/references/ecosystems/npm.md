@@ -17,7 +17,7 @@
 
 - **workflow**：改用附有 npm 11.18 以上的 Node 版本，或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
 - **部署主機**：手動清單，**合併之前**升級 npm 或 Node，否則合併後的第一次部署會失敗。
-- **本機**：不符合時，請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。手動清單加一項，**合併之前**通知其他開發者。
+- **本機**：不符合時，請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。不論這台電腦符不符合，有其他開發者時手動清單都加一項，**合併之前**通知他們。
 
 ## 元件
 
@@ -45,7 +45,7 @@
 
 **allowScripts**：
 
-- 用 `npm install-scripts approve <套件>`、`npm install-scripts deny <套件>` 寫入維護者的決定。`npm install-scripts ls` 只列出這台電腦裝了的套件，以 lockfile 偵測到的為準。
+- 用 `npm install-scripts approve <套件>`、`npm install-scripts deny <套件>` 寫入維護者的決定。先用 `npm ci --ignore-scripts` 裝好套件：還沒有 `node_modules` 時這些指令找不到套件（`ENOMATCH`），而一般的 `npm ci` 會因為還沒有允許清單而失敗。`npm install-scripts ls` 只列出這台電腦裝了的套件，以 lockfile 偵測到的為準。
 - 這台電腦沒有安裝的（例如 macOS 專用的 `fsevents`），指令會回報 `ENOMATCH`，直接在 `package.json` 寫 `"<套件>": false` 或 `true`。
 - `approve` 預設釘住版本，例如 `"esbuild@0.25.12": true`。這個套件每次升級都要重新核准，升級 PR 在那之前會紅燈。維護者寧可不釘版本時，改用 `--no-allow-scripts-pin`，並記為偏離。在計畫裡說明這個取捨；能拒絕的就拒絕，`deny` 不受版本影響。
 
@@ -83,7 +83,7 @@ docker run --rm --platform linux/amd64 -v "$PWD:/workspace" -v /workspace/__LOCK
 [dockerfile.md](../dockerfile.md) 用到的 npm 專屬內容：
 
 - **builder 要 `COPY` 的設定檔**：`.npmrc`、`package.json`、`package-lock.json`；有 workspace 時加上每個 workspace 的 `package.json`。builder 的 npm 也要符合 `devEngines`，用附有 npm 11.18 以上的 Node 24 映像（`docker run --rm <映像> npm --version` 確認）。
-- **runner 基底**：`gcr.io/distroless/nodejs24-debian13:nonroot`。`ENTRYPOINT` 已經是 `node`，所以 `CMD` 只寫參數，例如 `["server.js"]`；映像裡沒有 `npm`，`npm start` 要換成它背後的檔案。
+- **runner 基底**：`gcr.io/distroless/nodejs24-debian13:nonroot`。`ENTRYPOINT` 已經是 `node`，所以 `CMD` 只寫參數，例如 `["server.js"]`；映像裡沒有 `npm`，`npm start` 要換成它背後的檔案。不換成這個基底時也一樣要改成直接執行 `node`，否則 runner 的 npm 低於 11.18 時，`devEngines` 會讓容器啟動失敗。
 - **`container` 入口的 `runtime`**：`node`。
 - **`.dockerignore`**：排除 `node_modules`。gate 裝的套件沒有跑過安裝腳本，不能進映像。
 
@@ -100,6 +100,7 @@ RUN npm run build && npm prune --omit=dev
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@<digest>
 WORKDIR /app
 ENV NODE_ENV=production
+COPY --from=builder --chown=nonroot:nonroot /app/package.json ./
 COPY --from=builder --chown=nonroot:nonroot /app/node_modules ./node_modules
 COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist
 CMD ["dist/server.js"]

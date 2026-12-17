@@ -10,7 +10,7 @@
 | 部署到四種以外的平台，例如 Netlify、Firebase、Cloud Functions、GKE、ECS、GitLab CI | 「四種以外的管道」 |
 | 容器不是部署到 Cloud Run，例如 VM 上的 docker compose | 「容器不是部署到 Cloud Run」，部署方式本身另外依對應的參考檔 |
 
-先問維護者能不能改用四種管道之一（例如把 Cloud Functions 換成 Cloud Run）。願意改就照那條管道導入，搬遷本身列入手動清單。
+部署平台不屬於四種時，第一題先問能不能改用其中一種（例如把 Cloud Functions 換成 Cloud Run）。願意改就照那條管道導入，搬遷本身列入手動清單。容器已經用 SSH 部署到 VM 時不必問搬到 Cloud Run。
 
 ## 沒有部署
 
@@ -37,16 +37,23 @@
 
 語言的依賴仍然由那條管道的生態系 gate 檢查，例如 Actions → SSH 到 VM 照 [actions-vm.md](actions-vm.md)。這裡只處理映像。資料庫這類直接使用官方映像的服務不在範圍。
 
-先問清楚：映像在哪裡 build（CI 還是主機上）、存在哪個 registry、主機上目前跑的是哪個版本怎麼查。再逐項討論：
+先完成 [dockerfile.md](../dockerfile.md) 的「偵測」（略過 Cloud Run 專屬的列），再問清楚：映像在哪裡 build（CI 還是主機上）、存在哪個 registry、怎麼查主機上正在跑哪個版本、主機是不是 x86-64（gate 映像只有 linux/amd64）。再逐項討論：
 
 | 要決定的事 | 可能的做法 |
 |---|---|
-| `container` gate 放在哪裡 | 一、在 Actions build，跑 `container` action，通過才 push 到 registry，主機只 pull 那個 digest。檢查的就是上線的，主機也不用 build，建議優先考慮；代價是需要 registry 與主機的拉取權限。二、仍在主機上 build，在 build 與啟動之間用 gate 映像跑 `container`（指令同[本機跑 container 入口](../dockerfile.md#本機跑-container-入口)），失敗就不重啟；代價是主機要能連到外部的漏洞資料，並給 gate 使用 Docker socket。三、不檢查映像，記為偏離 |
+| `container` gate 放在哪裡 | 一、在 Actions build，跑 `container` action，通過才 push 到 registry，主機只 pull 那個 digest。檢查的就是上線的，主機也不用 build，建議優先考慮；代價是需要 registry 與主機的拉取權限。步驟的順序照 `templates/common/deploy-cloud-run.yml`，見下方「在 Actions build」。二、仍在主機上 build，在 build 與啟動之間用 gate 映像跑 `container`（指令同[本機跑 container 入口](../dockerfile.md#本機跑-container-入口)），失敗就不重啟；代價是主機要能連到外部的漏洞資料，並給 gate 使用 Docker socket。三、不檢查映像，記為偏離 |
 | Dockerfile 的改動 | [dockerfile.md](../dockerfile.md) 的「元件」與「換 runner 基底」逐列討論。builder 的設定檔是必要的，少了它安裝會失敗或略過設定；`.dockerignore`、釘 digest 與容器在哪裡執行無關，建議照做。runner 要不要換基底由維護者決定：沒有放 `container` gate 時，換基底仍能減少漏洞，但要保留 compose 用到的 `healthcheck` 與 `command` |
 | 例外清單 | 有 `container` gate 才需要 `.trivyignore.yaml` |
-| 上線之後的定期檢查 | 現成的重掃 workflow 只會查 Cloud Run。`container` action 的 `rescan-service` 本身不限平台，只要 workflow 拉得到正在執行的那個映像（例如固定指向上線版本的 digest），就可以改寫取得映像的步驟；其他規則見 [cloud-run-rescan.md](../cloud-run-rescan.md)。做不到就記為偏離，並提醒維護者定期重新部署，部署時的 gate 才看得到新的漏洞 |
+| 上線之後的定期檢查 | 現成的重掃 workflow 只會查 Cloud Run。`container` action 的 `rescan-service` 不限平台，只要 workflow 拉得到正在執行的那個映像（例如每次部署成功後，把一個固定的標籤指到上線的映像；在主機上手動換版本時標籤不會跟著變），就可以改寫取得映像的步驟；其他規則見 [cloud-run-rescan.md](../cloud-run-rescan.md)。做不到就記為偏離，並提醒維護者定期重新部署，部署時的 gate 才看得到新的漏洞 |
 
 gate 的 `runtime` 見生態系參考檔。步驟 5 依結論執行：放了 `container` gate 就照 [dockerfile.md](../dockerfile.md#本機跑-container-入口)；改過 Dockerfile 也要 build 並啟動一次。
+
+**在 Actions build**，維護者選做法一時：
+
+- 生態系 gate、`docker build`、`container` gate、`docker push`、SSH 部署依序在同一個 job。推到 GHCR 時，`permissions` 加 `packages: write`，用 `GITHUB_TOKEN` 登入。
+- push 之後用 `docker image inspect --format '{{index .RepoDigests 0}}' <映像>` 取得 `<映像>@sha256:…`，傳給主機，主機拉取並啟動的就是這一個。
+- compose 的服務加上 `image:`，值由環境變數帶入，部署用 `docker compose pull` 與 `docker compose up -d --no-build`；`build:` 可以留給本機開發。
+- 主機要能登入 registry，列入手動清單，合併之前，負責人是主機管理者。
 
 ## 記錄
 
