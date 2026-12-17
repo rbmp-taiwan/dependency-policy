@@ -1,0 +1,45 @@
+name: deploy
+
+on:
+  push:
+    branches: [__DEPLOY_BRANCH__]
+
+permissions:
+  contents: read
+  id-token: write # 用 WIF 登入 GCP
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: __IMAGE__
+    steps:
+      # 不指定 ref：gate 檢查的要和部署的是同一個 commit（github.sha）
+      - uses: actions/checkout@__SHA__ # __TAG__
+        with:
+          persist-credentials: false
+      # __DEPLOY_STEPS__
+      - run: docker build --tag "$IMAGE" .
+      # 依賴政策：映像的 OS 套件或 runtime 有 high／critical 漏洞就停在這裡，不 push
+      - uses: rbmp-taiwan/dependency-policy/container@__SHA__ # __TAG__
+        with:
+          image: ${{ env.IMAGE }}
+          runtime: __RUNTIME__
+      # 登入會在工作目錄留下憑證檔，所以排在 build 之後，不會被 COPY 進映像
+      - uses: google-github-actions/auth@__SHA__ # __TAG__
+        with:
+          workload_identity_provider: __WIF_PROVIDER__
+          service_account: __DEPLOY_SERVICE_ACCOUNT__
+      - name: 推送映像
+        run: |
+          set -euo pipefail
+          gcloud auth print-access-token |
+            docker login --username=oauth2accesstoken --password-stdin "https://${IMAGE%%/*}"
+          docker push "$IMAGE"
+      - name: 部署到 Cloud Run
+        run: gcloud run deploy __SERVICE__ --image="$IMAGE" --project=__PROJECT_ID__ --region=__REGION__ --quiet

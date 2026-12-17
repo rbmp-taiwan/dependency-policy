@@ -42,7 +42,7 @@ metadata:
 
 ## 2. 列出計畫
 
-有沒有範本的生態系時，先照 [references/no-template.md](references/no-template.md) 和維護者逐項討論，再寫計畫。
+有沒有範本的生態系時，先照 [references/no-template.md](references/no-template.md) 和維護者逐項討論，再寫計畫。偵測時讀到 [references/pipelines/other.md](references/pipelines/other.md) 的專案，也先照它逐項討論。
 
 依 [references/components.md](references/components.md) 與步驟 1 讀過的每份參考檔的「元件」段，寫出五個部分：
 
@@ -52,7 +52,7 @@ metadata:
 4. **偏離**：每項附原因。
 5. **首次掃描**：步驟 5 會跑哪些 gate；跑不起來的標明「首次掃描未完成」。一併說明處理漏洞時還可能改到哪些檔案。
 
-**完成條件**：各「元件」段裡這個專案適用的每一列，都出現在第 2、3、4 部分的其中一處；[no-template.md](references/no-template.md) 與 [multi-remote.md](references/multi-remote.md) 適用時，它們的完成條件也達成了。
+**完成條件**：各「元件」段裡這個專案適用的每一列，都出現在第 2、3、4 部分的其中一處；[no-template.md](references/no-template.md)、[multi-remote.md](references/multi-remote.md) 與 [other.md](references/pipelines/other.md) 適用時，它們的完成條件也達成了。
 
 ## 3. 確認
 

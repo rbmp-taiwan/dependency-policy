@@ -10,7 +10,8 @@
 | VM 怎麼取得程式碼 | 在 VM 上 `git pull`、執行 VM 上的腳本、執行 repo 裡的腳本，或由 runner 傳檔案過去。腳本不在 repo 時，問維護者內容 |
 | VM 上的 repo 目錄 | `__APP_DIR__`，以及它的 remote 能不能 fetch |
 | 取出程式碼之後的指令 | `__RELEASE_COMMANDS__`：安裝、build、重啟 |
-| VM 的 Node 與 npm 版本 | 問維護者，用途見生態系參考檔 |
+| VM 的 Node 與 npm 版本 | 問維護者，用途見生態系參考檔。只在容器裡執行 npm 時不適用，改看 Dockerfile |
+| VM 上有沒有用容器執行 | `docker compose`、`docker run`、`docker build`。有自己 build 的映像時，映像的檢查依 [other.md](other.md) 的「容器不是部署到 Cloud Run」和維護者討論，其他照這份參考檔 |
 | 其他更新 VM 的途徑 | 問維護者：有沒有人手動登入部署、或 VM 自己定時更新？ |
 
 ## 元件
