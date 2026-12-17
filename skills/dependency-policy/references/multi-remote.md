@@ -36,8 +36,8 @@
 |---|---|---|
 | 限定 workflow 執行的 repo | 修改 | 部署 workflow 與排程的 workflow 在每個 GitHub remote 上都會觸發。有兩個以上的 GitHub remote 時，在 job 加上下方的條件。PR workflow 不用加 |
 | Mend app 不選部署 remote | 手動清單，合併之前 | 部署 remote 的擁有者已經為所有 repo 安裝 Mend app 時，排除這個 repo，否則 `renovate.json` 一進去，Renovate 也會在那裡執行。負責人：部署 remote 的擁有者 |
-| 合回部署 remote 自己的 commit | 手動清單，合併之前 | 部署 remote 有開發 remote 沒有的 commit 時，列出是哪些。沒有合回來，push 會被拒絕，強制 push 則會蓋掉它們 |
-| 同步到部署 remote | 手動清單，合併之後的第一項 | 照維護者回答的方式，把導入的變更從開發 remote 送到每個部署 remote。第一次同步就是「合併」本身，在項目裡寫明要等「合併之前」的項目全部完成 |
+| 合回部署 remote 自己的 commit | 手動清單，合併之前 | 部署 remote 有開發 remote 沒有的 commit 時，列出是哪些。沒有合回來，push 會被拒絕，強制 push 則會蓋掉它們。負責人：維護者 |
+| 同步到部署 remote | 手動清單，合併之後的第一項 | 照維護者回答的方式，把導入的變更從開發 remote 送到每個部署 remote。第一次同步就是「合併」本身，在項目裡寫明要等「合併之前」的項目全部完成。負責人：平常執行同步的人 |
 
 ```yaml
 if: github.repository == '__ROLE_REPO__'
