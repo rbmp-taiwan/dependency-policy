@@ -13,7 +13,7 @@
 - 同一種引用有好幾處時，每一處都列。文件裡的連結（例如導入 ADR）不算引用。
 - 專案用不到的引用不存在是正常的，例如部署到 VM 的專案沒有 gate 映像。該有而沒有的，比對漂移時會發現。
 - 沒寫版本的，action 用 SHA 對照 `git ls-remote --tags https://github.com/rbmp-taiwan/dependency-policy`；還是查不到就記為「版本不明」。
-- 核對內容：action 的 SHA、gate 映像的 digest，要等於那個版本查到的值（查法見 [components.md](components.md#代入值)）。不相符就列入計畫修正，並提醒維護者查明原因；停下時一併回報。
+- 核對內容：action 的 SHA、gate 映像的 digest，要等於那個版本查到的值（查法見 [components.md](components.md#代入值)），preset 的 tag 要存在。不相符就列入計畫修正，並提醒維護者查明原因；停下時一併回報。
 - 只有文件提到、一處引用都沒有：照首次導入走步驟 1–6，但改寫既有的導入 ADR 與追蹤 issue（見第 4 節）。
 
 找到導入 ADR（標題是「依賴政策：導入」，可能帶編號），記下它記錄的規則版本，有好幾個時取最新的。**起點**是所有引用與導入 ADR 的版本裡最舊的那個。
@@ -38,7 +38,7 @@
 npx skills add rbmp-taiwan/dependency-policy@<tag> --skill dependency-policy
 ```
 
-`npx skills update` 只會重抓安裝時的那個 tag，不會換到新版本。
+`npx skills update` 只會重抓安裝時的那個 tag，不會換到新版本。引用的 tag 在遠端不存在時，上面的指令會失敗，改請維護者先查明引用為什麼被改成那個版本。
 
 ## 3. 重跑時的偵測與計畫
 
