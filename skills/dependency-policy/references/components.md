@@ -10,10 +10,10 @@
 | PR workflow | 複製外殼、引用 action | 全部 | `templates/common/pr.yml` 寫成 `.github/workflows/dependency-policy.yml`，規則見下方「PR workflow」 |
 | pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。已有 pre-push 時保留原本的內容，加在它**成功結束之前**：結尾若是 `exit 0` 或 `exec`，加在那一行前面，否則永遠不會執行。專案用別的 hook 工具或自己的 `core.hooksPath` 時，照那個方式加，不安裝新工具，並記為偏離 |
 | 導入 ADR | 複製 | 全部 | `templates/common/adoption-adr.md`，步驟 6 寫入 |
-| 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR。維護者要保留時，手動清單加一項「決定何時移除」 |
+| 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR。維護者要保留時，手動清單加一項「決定何時移除」，合併之後，負責人是維護者 |
 | `gate-bypass.yaml` | 不寫入 | — | 只在資料源中斷時由維護者手寫。計畫不列，導入 ADR 的範本已附上寫法的連結 |
 | 安裝 Mend Renovate app | 手動清單，合併之後 | 全部 | 裝在 repo 的擁有者底下並選取這個 repo。負責人：擁有者帳號或組織的管理者 |
-| 開啟 Dependabot alerts | 手動清單，合併之後 | 個人帳號的 repo；組織的 repo 問維護者是否已由組織統一開啟 | Renovate 靠它得知新的漏洞。只開 alerts，security updates 保持關閉 |
+| 開啟 Dependabot alerts | 手動清單，合併之後 | 個人帳號的 repo；組織的 repo 問維護者是否已由組織統一開啟 | Renovate 靠它得知新的漏洞。只開 alerts，security updates 保持關閉。負責人：repo 的管理者 |
 
 ## Renovate
 
@@ -36,9 +36,9 @@
 
 ## PR workflow
 
-1. 把每個生態系的 `templates/<生態系>/pr-steps.yml` 接在 `# __PR_STEPS__` 的位置，取代那一行並對齊縮排。有多份 lockfile 時，`actions/cache` 與 `setup-node` 只留一份，每份 lockfile 各一個 gate、各自安裝與驗證；所有 gate 都排在 `setup-node` 之前。
+1. 把每個生態系的 `templates/<生態系>/pr-steps.yml` 接在 `# __PR_STEPS__` 的位置，取代那一行並對齊縮排。有多份 lockfile 時，`actions/cache` 與 `setup-node` 只留一份，每份 lockfile 各一個生態系入口、各自安裝與驗證；所有入口都排在 `setup-node` 之前。
 2. 偵測到的驗證指令全部列進計畫，讓維護者勾選。先在本機各跑一次：原本就失敗的放進 workflow 會讓升級 PR 永遠紅燈，所以告訴維護者，由他選擇修好或不放。每個指令各用一個 step，失敗時看得出是哪一項；環境變數也只寫在需要它的那個 step。
-3. **這個 workflow 不引用任何 secret。** 指令需要機密或外部服務時，在計畫裡標出來，由維護者選擇拿掉或改用寫在 `env` 的假值，原因記入導入 ADR。
+3. **這個 workflow 不引用正式環境的機密**，因為它執行的是還沒有人看過的第三方升級碼。指令需要機密或外部服務時，在計畫裡標出來，由維護者選擇拿掉或改用寫在 `env` 的假值，原因記入導入 ADR。能放進來的只有安裝私有套件的唯讀 token，規則見生態系參考檔。
 4. 既有的 PR workflow 已經跑同樣的指令時，指出重複，由維護者決定留哪一邊。
 5. 私人 repo：估算每月的 Actions 分鐘數（升級 PR 每週約 1–3 個、加上人工 PR 與部署，乘上每次的分鐘數；gate 每次約 1–2 分鐘），標明哪些數字是假設，寫進計畫。
 
