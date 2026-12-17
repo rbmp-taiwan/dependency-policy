@@ -1,0 +1,9 @@
+{
+  "name": "example-admin",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "example-settled": "1.0.0",
+    "example-vuln-settled": "1.0.0"
+  }
+}

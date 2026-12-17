@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { codeBlocks } from '../helpers/skill.mjs';
 
 const IMAGE = 'ghcr.io/renovatebot/renovate:45.38.0@sha256:a1ea1f30a26c3d3ae6fdfcaa1698d715a7c6edb11a20da25f72b29ad39475979';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -26,12 +27,12 @@ function docker(entrypoint, args, options = []) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
 }
 
-function dryRun(override) {
+function dryRun(override, consumer = 'consumer') {
   const output = mkdtempSync(join(tmpdir(), 'renovate-dry-run-'));
   outputs.push(output);
   const hosts = ['api.github.com', 'registry.npmjs.org', 'ghcr.io', 'index.docker.io', 'hub.docker.com'];
   docker('node', [
-    '/sandbox/sandbox.mjs', '/sandbox/consumer', '/preset/default.json', '/output/result.json',
+    '/sandbox/sandbox.mjs', `/sandbox/${consumer}`, '/preset/default.json', '/output/result.json',
     ...(override ? [JSON.stringify(override)] : []),
   ], [
     '--user', '0', // 假的 registry 要聽 443
@@ -150,5 +151,27 @@ describe('在 renovate.json 加上自己設定的專案', () => {
       'renovate-config rbmp-taiwan/dependency-policy minor v1.1.0',
       'dockerfile example-base digest 24',
     ]) assert.ok(names.includes(expected), `${expected} 不在 ${names.join(', ')}`);
+  });
+});
+
+describe('兩份 lockfile，其中 admin 沒有驗證指令的專案', () => {
+  // 規則取自導入 skill 的說明，確認照著寫真的有效
+  const [rule] = codeBlocks('references/components.md', 'json').map((code) => JSON.parse(code.replaceAll('__LOCKFILE_DIR__', 'admin')));
+  let branches;
+  before(() => {
+    ({ branches } = dryRun({ extends: ['github>rbmp-taiwan/dependency-policy#v1.0.0'], packageRules: [rule] }, 'two-lockfiles'));
+  });
+  const branchesOf = (file) => branches.filter((b) => b.upgrades.some((u) => u.packageFile === file));
+
+  it('admin 的升級另開 PR，包括安全修補，都不自動合併', () => {
+    const admin = branchesOf('admin/package.json');
+    assert.deepEqual(admin.flatMap(upgrades).sort(), ['npm example-settled minor 1.1.0', 'npm example-vuln-settled patch 1.0.1']);
+    assert.deepEqual(admin.map((b) => b.automerge), admin.map(() => false));
+  });
+
+  it('其他檔案的升級不受影響，照常自動合併', () => {
+    const root = branchesOf('package.json');
+    assert.deepEqual(root.flatMap(upgrades), ['npm example-settled minor 1.1.0', 'renovate-config rbmp-taiwan/dependency-policy minor v1.1.0']);
+    assert.deepEqual(root.map((b) => b.automerge), [true]);
   });
 });

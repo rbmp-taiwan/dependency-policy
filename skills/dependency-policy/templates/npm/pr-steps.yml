@@ -12,7 +12,7 @@
     node-version: __NODE_VERSION__
     # 快取由上面的 actions/cache 負責。setup-node 的自動快取會執行 npm，版本不符 devEngines 時失敗
     package-manager-cache: false
-# Node 22 以下附的 npm 低於 devEngines 的下限；Node 24 以上刪除這一步
+# 這個 Node 附的 npm 低於 devEngines 的下限；已經是 11.18 以上時刪除這一步
 - run: npm install --global npm@__NPM_VERSION__
 - run: npm ci
   working-directory: __LOCKFILE_DIR__

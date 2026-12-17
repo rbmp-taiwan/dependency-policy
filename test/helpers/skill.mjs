@@ -47,3 +47,6 @@ export function composedWorkflows() {
         });
     });
 }
+
+/** 參考檔裡某種語言的所有程式碼區塊。 */
+export const codeBlocks = (path, language) => [...readSkillFile(path).matchAll(new RegExp(`^\`\`\`${language}\\n(.*?)^\`\`\`$`, 'gms'))].map(([, code]) => code);
