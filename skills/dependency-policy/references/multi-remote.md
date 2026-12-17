@@ -49,6 +49,7 @@ if: github.repository == '__ROLE_REPO__'
 - **開發 remote 不在 GitHub**：PR workflow、Mend app、Dependabot alerts 與追蹤 issue 都不能照範本放，逐項和維護者討論替代做法或列為偏離。
 - **VM 管道**：VM 是從它自己的 `origin` 取得 commit。那個 `origin` 要是觸發部署的 remote；不是的話，`git fetch` 的來源改成部署 remote，或在手動清單加一項由 VM 管理者修改。
 - **自動合併不會自動上線**：Renovate 合併到開發 remote 之後，要有人或鏡像送到部署 remote 才會部署。在計畫裡說明，安全修補也一樣。
+- **每週重掃**：只在開發 remote 執行，所以 [cloud-run-rescan.md](cloud-run-rescan.md) 的 WIF 條件與綁定、預設分支，都指開發 remote 的 `<owner>/<repo>`。
 - **Actions 分鐘數**：PR workflow 與重掃算在開發 remote 的擁有者，部署 gate 算在部署 remote 的擁有者，分開估算。
 - **追蹤 issue**：開在開發 remote，`gh issue create -R <開發 remote 的 owner/repo>`。
 

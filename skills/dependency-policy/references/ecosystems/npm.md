@@ -80,7 +80,29 @@ docker run --rm --platform linux/amd64 -v "$PWD:/workspace" -v /workspace/__LOCK
 
 ## Dockerfile
 
-- builder stage 的 `COPY`：`.npmrc`、`package.json`、`package-lock.json` 一起複製。
-- runner 基底：`gcr.io/distroless/nodejs24-debian13:nonroot`，`CMD` 用 exec 形式，例如 `["server.js"]`。
-- `container` 入口的 `runtime`：`node`。
-- `.dockerignore` 要排除 `node_modules`：gate 裝的套件沒有跑過安裝腳本，不能進映像。
+[dockerfile.md](../dockerfile.md) 用到的 npm 專屬內容：
+
+- **builder 要 `COPY` 的設定檔**：`.npmrc`、`package.json`、`package-lock.json`；有 workspace 時加上每個 workspace 的 `package.json`。builder 的 npm 也要符合 `devEngines`，用 Node 24 的映像。
+- **runner 基底**：`gcr.io/distroless/nodejs24-debian13:nonroot`。`ENTRYPOINT` 已經是 `node`，所以 `CMD` 只寫參數，例如 `["server.js"]`；映像裡沒有 `npm`，`npm start` 要換成它背後的檔案。
+- **`container` 入口的 `runtime`**：`node`。
+- **`.dockerignore`**：排除 `node_modules`。gate 裝的套件沒有跑過安裝腳本，不能進映像。
+
+runner 需要 `node_modules` 時，由 builder 帶過去，而且只帶正式環境的依賴：
+
+```dockerfile
+FROM node:24-slim@<digest> AS builder
+WORKDIR /app
+COPY .npmrc package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@<digest>
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder --chown=nonroot:nonroot /app/node_modules ./node_modules
+COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist
+CMD ["dist/server.js"]
+```
+
+Next.js 用 `output: 'standalone'` 時改成複製 `.next/standalone`、`.next/static` 與 `public`，並設 `HOSTNAME=0.0.0.0`。

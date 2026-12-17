@@ -1,0 +1,4 @@
+# 依賴政策：有 high／critical 漏洞或簽章不符就停在這裡，不 build
+- id: gate-npm
+  name: __GATE_IMAGE__
+  args: ['npm', '--lockfile-dir=__LOCKFILE_DIR__']

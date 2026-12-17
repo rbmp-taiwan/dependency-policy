@@ -7,7 +7,7 @@
 - [0001 依賴政策](https://github.com/rbmp-taiwan/dependency-policy/blob/__VERSION__/docs/adr/0001-dependency-policy.md)（資料源中斷、部署被擋時的 `gate-bypass.yaml` 寫法在 §4）
 - 〈每個有範本的生態系一行，連到它的生態系 ADR〉
 
-導入時的規則版本：`__VERSION__`（〈日期〉）。目前的版本以 workflow 與 `renovate.json` 釘住的為準。
+導入時的規則版本：`__VERSION__`（〈日期〉）。目前的版本以部署設定、workflow 與 `renovate.json` 釘住的為準。
 
 ## 專案現況
 
