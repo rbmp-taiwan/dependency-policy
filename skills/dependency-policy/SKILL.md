@@ -42,7 +42,7 @@ metadata:
 
 ## 2. 列出計畫
 
-依 [references/components.md](references/components.md)、每個生態系參考檔與管道參考檔的「元件」段，寫出五個部分：
+依 [references/components.md](references/components.md) 與步驟 1 讀過的每份參考檔的「元件」段，寫出五個部分：
 
 1. **偵測結果**：步驟 1 的每一項。
 2. **會寫入的檔案**：逐檔寫出新增的內容或修改的差異，每項編號，維護者才能逐項拒絕。
@@ -68,7 +68,7 @@ metadata:
 
 先確認 `docker version` 連得上 Docker daemon。
 
-- **有 Docker**：用 gate 映像跑每個生態系的入口，指令在生態系參考檔。
+- **有 Docker**：用 gate 映像跑每個生態系的入口，指令在生態系參考檔。有部署用的 Dockerfile 時，再依 [references/dockerfile.md](references/dockerfile.md#本機跑-container-入口) build 映像、跑 `container` 入口並啟動一次容器。
 - **沒有 Docker**：跑生態系參考檔的替代指令，並把沒跑到的入口標為「首次掃描未完成」，加進手動清單。
 
 gate 列出的每一筆都交給維護者決定修掉或列入例外，照決定處理後重跑。例外的起算日是今天，critical 最長 7 天、high 最長 30 天；手動清單加一項「在到期日前修補或續期」，寫明 ID 與日期，因為過期當天起部署會被擋。
