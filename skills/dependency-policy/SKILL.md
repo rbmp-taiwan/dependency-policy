@@ -42,6 +42,8 @@ metadata:
 
 ## 2. 列出計畫
 
+有沒有範本的生態系時，先照 [references/no-template.md](references/no-template.md) 和維護者逐項討論，再寫計畫。
+
 依 [references/components.md](references/components.md) 與步驟 1 讀過的每份參考檔的「元件」段，寫出五個部分：
 
 1. **偵測結果**：步驟 1 的每一項。
@@ -50,7 +52,7 @@ metadata:
 4. **偏離**：每項附原因。
 5. **首次掃描**：步驟 5 會跑哪些 gate；跑不起來的標明「首次掃描未完成」。一併說明處理漏洞時還可能改到哪些檔案。
 
-**完成條件**：各「元件」段裡這個專案適用的每一列，都出現在第 2、3、4 部分的其中一處。
+**完成條件**：各「元件」段裡這個專案適用的每一列，都出現在第 2、3、4 部分的其中一處；[no-template.md](references/no-template.md) 與 [multi-remote.md](references/multi-remote.md) 適用時，它們的完成條件也達成了。
 
 ## 3. 確認
 
@@ -77,12 +79,13 @@ gate 列出的每一筆都交給維護者決定修掉或列入例外，照決定
 
 ## 6. 追蹤 issue 與導入 ADR
 
-1. 用 `templates/common/adoption-adr.md` 寫導入 ADR，檔名與標題照專案的編號規則，例如 `0002-adopt-dependency-policy.md`。`〈…〉` 是要依實際結果填寫的地方。
+1. 用 `templates/common/adoption-adr.md` 寫導入 ADR，檔名與標題照專案的編號規則，例如 `0002-adopt-dependency-policy.md`。`〈…〉` 是要依實際結果填寫的地方。每個沒有範本的生態系，另外照 [no-template.md](references/no-template.md#專案-adr-與回饋步驟-6) 寫一份專案 ADR，並由導入 ADR 連過去。
 2. 用 `templates/common/tracking-issue.md` 寫追蹤 issue 的內文，標題固定是「依賴政策：導入」。把標題與內文給維護者看，同意後用 `gh issue create` 開**一張**。維護者不同意、或 `gh` 不能用時，把標題與內文存到 repo 以外的檔案交給他。
 3. 回報維護者：
    - 要 commit 的檔案清單，包括安裝 skill 時產生的 `skills-lock.json` 與 skill 目錄；
    - 追蹤 issue 的連結，或標題與內文的檔案；
    - 「首次掃描未完成」的項目，沒有就說沒有；
-   - 合併之前必須完成的手動項目。
+   - 合併之前必須完成的手動項目；
+   - 有沒有範本的生態系時，提醒他到私人 tracker 開 issue 回饋。
 
-**完成條件**：追蹤 issue 的 checkbox 和手動清單一一對應；導入 ADR 記錄了 `__VERSION__` 與所有偏離，沒有剩下 `〈…〉`；四件事都已回報。
+**完成條件**：追蹤 issue 的 checkbox 和手動清單一一對應；導入 ADR 記錄了 `__VERSION__` 與所有偏離；寫入的 ADR 都沒有剩下 `〈…〉`；上面每一項都已回報。
