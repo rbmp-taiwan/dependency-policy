@@ -44,7 +44,7 @@ pnpm、yarn、bun 可以改用 npm。先問維護者；選擇改用時，以下�
 - 開發用的依賴與間接依賴都有掃到。
 - 例外有到期日，而且過期後真的會擋下。工具沒有到期日時，用 gate 步驟裡的簡短檢查補上，或放棄。
 - gate 只讀 lockfile，或安裝時不執行套件的程式碼。
-- 工具本身釘住版本：action 釘 SHA，映像釘 digest，套件釘確切版本。寫在 Renovate 更新得到的地方。
+- 工具本身釘住版本：action 釘 SHA，映像釘 digest，套件釘確切版本；產生 lockfile 的工具也一樣。寫在 Renovate 更新得到的地方。
 
 共用的檔案有這些限制：
 
@@ -58,7 +58,7 @@ pnpm、yarn、bun 可以改用 npm。先問維護者；選擇改用時，以下�
 | 例外清單與生態系的設定檔 | 新增 | 依結論 |
 | 部署 gate | 新增 | 依結論寫成步驟，放在管道參考檔指定的位置，和其他生態系的 gate 相鄰，都在部署之前。部署時的安裝指令也改成只裝 lockfile 裡的版本 |
 | PR 步驟 | 新增 | 同樣的 gate 步驟，放在**所有**生態系的安裝與驗證指令之前，因為那些指令會執行第三方程式碼。這個生態系的安裝與驗證指令接在其他生態系之後 |
-| Renovate 能更新 lockfile | 修改 | 確認 Renovate 有 manager 支援這份 lockfile 與產生它的工具，並會連同間接依賴與雜湊一起重新產生；兩個 manager 認得同一份檔案時，關掉不適用的那個。用 Renovate 映像在專案的副本跑 `renovate --platform=local`，看有沒有提出升級。做不到時關閉這個生態系的自動合併，並記入結論 |
+| Renovate 能更新 lockfile | 修改 | 確認 Renovate 有 manager 支援這份 lockfile 與產生它的工具，並會連同間接依賴與雜湊一起重新產生；兩個 manager 認得同一份檔案時，關掉不適用的那個。檢查方式見下方。確認不支援時關閉這個生態系的自動合併並記入結論；只是還沒實際看過升級 PR 時，手動清單加一項「確認第一個升級 PR 有一起更新 lockfile」，合併之後 |
 | Renovate 的冷卻期 | 修改 | 在 `renovate.json` 的 `packageRules` 加上下方的規則。preset 只設了 npm，沒有這條規則時，剛發布的版本會直接自動合併 |
 | Renovate 的自動合併 | 修改 | 這個生態系在 PR workflow 裡沒有 gate 或沒有驗證指令時，在 `packageRules` 為它的 `matchManagers` 設 `"automerge": false`。其他生態系的測試不能證明它的升級沒問題 |
 | pre-push | 新增，選用 | 依結論。和其他生態系寫在同一個 hook，任何一個失敗都要讓 hook 失敗 |
@@ -76,6 +76,8 @@ pnpm、yarn、bun 可以改用 npm。先問維護者；選擇改用時，以下�
 - `__ECOSYSTEM__`：生態系的名稱，和 [detection.md](detection.md#生態系) 的表相同。
 - `__DATASOURCE__`：Renovate 的 datasource，查 Renovate 官方文件。它要提供發布時間，否則升級會永遠等不到；沒有提供時不加這條規則，改成關閉自動合併。
 - 天數和結論表的冷卻期一致。
+
+**檢查 Renovate**：在專案的副本先 `git add` 全部變更（未追蹤的檔案它看不到，也不報錯），再用 Renovate 映像跑 `renovate --platform=local --dry-run=full`。確認這個生態系有提出升級，而且沒有 preset 關掉的東西又出現，例如 manager 自己預設開啟的 `lockFileMaintenance`，有的話在專案的 `renovate.json` 關掉。manager 會讀產生工具寫在 lockfile 開頭的指令時，確認那一行的參數它都認得。
 
 ## 本機跑 gate（步驟 5）
 

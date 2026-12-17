@@ -42,6 +42,8 @@ metadata:
 
 ## 2. 列出計畫
 
+有沒有範本的生態系時，先照 [references/no-template.md](references/no-template.md) 和維護者逐項討論，再寫計畫。
+
 依 [references/components.md](references/components.md)、每個生態系參考檔與管道參考檔的「元件」段，寫出五個部分：
 
 1. **偵測結果**：步驟 1 的每一項。
