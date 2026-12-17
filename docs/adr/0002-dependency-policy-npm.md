@@ -85,6 +85,8 @@
 | 簽章驗證 | `npm audit signatures`，加上 lockfile 與 registry 的比對，都在 `npm` 入口裡執行 |
 
 - **`devEngines.packageManager`**：`{ "name": "npm", "version": ">=11.18.0", "onFail": "error" }`。npm 太舊時，上面的設定會被默默略過；`npm install-scripts` 從 11.18.0 才有。
+  - 低於下限的 npm 會直接失敗，連 `npm ci` 與 `npm config get` 都不能用（npm 10.9.9 實測）。Node 22 附的 npm 就低於下限，所以導入前，每個執行 npm 的地方都要先升級，包括開發者的電腦、workflow 與部署主機。部署主機沒有升級時，導入後的第一次部署就會失敗。
+- **`allowScripts` 的允許項目釘住版本**，例如 `"esbuild@0.25.12": true`，這也是 `npm install-scripts approve` 的預設。安裝腳本是供應鏈攻擊的主要途徑，新版本的腳本要有人看過才執行。代價是這類套件的升級 PR 在重新核准前會紅燈，不能自動合併。專案可以改用 `--no-allow-scripts-pin`，並記為偏離。拒絕的項目不釘版本。
 - **Dockerfile** 的 builder stage 要把 `.npmrc` 和 `package.json`、`package-lock.json` 一起 `COPY`。
 - **不採用**：
   - `ignore-scripts=true`：連 workspace 的 `prepare` 也會略過。
