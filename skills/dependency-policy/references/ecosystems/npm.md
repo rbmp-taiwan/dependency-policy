@@ -21,7 +21,7 @@ sed -E '/_auth|_password|username|:\/\/[^/]*@/s/=.*/=***/' .npmrc
 
 最後一項決定導入後會不會壞掉：`devEngines` 讓低於 11.18 的 npm 直接失敗，連 `npm ci` 與 `npm config get` 都不能用。Node 24 從 24.20.0 起附的 npm 才符合，Node 22 以下不符，所以要看實際的 npm 版本，不能只看 Node 的 major。每個不符合的地方都要有對策：
 
-- **workflow**：改用附有 npm 11.18 以上的 Node 版本，或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
+- **workflow**（包括既有的部署 workflow）：`node-version` 改成附有 npm 11.18 以上的下限，寫法見下方 `__NODE_VERSION__`，原本的 `cache: npm` 可以保留；或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
 - **部署主機**：手動清單，**合併之前**升級 npm 或 Node，否則合併後的第一次部署會失敗。負責人：主機管理者。
 - **本機**：不符合時，請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。不論這台電腦符不符合，有其他開發者時手動清單都加一項，**合併之前**通知他們，負責人是維護者。
 
@@ -56,12 +56,14 @@ sed -E '/_auth|_password|username|:\/\/[^/]*@/s/=.*/=***/' .npmrc
 
 **`.npmrc` 進 repo**：設定要 commit，才會在 CI、Dockerfile 與其他開發者那裡生效。憑證不能進 repo，所以順序固定：
 
-1. **先移走憑證**。值只由維護者經手，你只處理遮住後的內容。寫入前請他先把原本的值存到安全的地方，這個檔案可能是唯一的一份。
+1. **先移走憑證**。值只由維護者經手，你只處理遮住後的內容。這個檔案可能是唯一的一份，所以在步驟 3 確認計畫時，請他把原本的值存到安全的地方；他回覆存好了，才修改這個檔案。
    - 專案安裝時需要（私有 registry）：那一行改成引用環境變數，例如 `//<主機>/:_authToken=${NPM_TOKEN}`，各個位置怎麼提供見 [npm-private-registry.md](../npm-private-registry.md)。
    - 專案不需要（例如個人發布用的）：從這個檔案刪除，由維護者移到自己的 `~/.npmrc`。
+   - 已經沒有人用，或不知道還有沒有效：從這個檔案刪除，手動清單加一項「確認並撤銷這個 token」，合併之後，負責人是 token 的持有者。
    - `git log --all --oneline -- .npmrc` 有紀錄時，憑證可能已經在 git 歷史裡，手動清單加一項「撤銷並換新 token」，合併之前，負責人是 token 的持有者。
 2. **再取消忽略**。`git check-ignore -v` 會指出是哪個檔案的哪一條規則：只針對 `.npmrc` 的就刪除；範圍更大的（例如 `.*`）在後面加 `!.npmrc`。規則在 repo 以外（全域設定、`.git/info/exclude`）時，請維護者改，或 commit 時用 `git add -f`。
 3. **確認**：`git check-ignore .npmrc` 沒有輸出；遮住憑證的指令印出的內容裡，`***` 都不再出現，只有引用環境變數的那一行例外。
+4. **通知其他開發者**：他們 `git pull` 時，git 會直接覆寫本機被忽略的 `.npmrc`，沒有警告。手動清單加一項「pull 之前先備份自己的 `.npmrc`」，合併之前，負責人是維護者。
 
 維護者不同意進 repo 時記為偏離：冷卻期與安裝腳本的限制只在有這個檔案的電腦上生效。Dockerfile 也不能 `COPY` 它，否則從 git 取得程式碼的 build 會失敗。
 
