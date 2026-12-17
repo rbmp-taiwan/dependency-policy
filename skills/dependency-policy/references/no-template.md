@@ -48,7 +48,7 @@ pnpm、yarn、bun 可以改用 npm。先問維護者；選擇改用時，以下�
 
 共用的檔案有這些限制：
 
-- **`gate-bypass.yaml`** 的 `source` 只接受中央 repo 已定義的名稱。寫進別的名稱，同專案的 npm 或 `container` gate 會失敗，所以這個生態系要用自己的繞過方式，或放棄。
+- **`gate-bypass.yaml`** 的 `source` 只接受中央 repo 已定義的名稱。寫進別的名稱，同專案的 `npm` 或 `container` 入口會失敗，所以這個生態系要用自己的繞過方式，或放棄。
 - **`.trivyignore.yaml`** 只給 runner 映像的 OS 套件與 runtime 用，這個生態系的例外放在自己的清單。
 
 ## 元件
@@ -58,7 +58,7 @@ pnpm、yarn、bun 可以改用 npm。先問維護者；選擇改用時，以下�
 | 例外清單與生態系的設定檔 | 新增 | 依結論 |
 | 部署 gate | 新增 | 依結論寫成步驟，放在管道參考檔指定的位置，和其他生態系的 gate 相鄰，都在部署之前。部署時的安裝指令也改成只裝 lockfile 裡的版本 |
 | PR 步驟 | 新增 | 同樣的 gate 步驟，放在**所有**生態系的安裝與驗證指令之前，因為那些指令會執行第三方程式碼。這個生態系的安裝與驗證指令接在其他生態系之後 |
-| Renovate 能更新 lockfile | 修改 | 確認 Renovate 有 manager 支援這份 lockfile 與產生它的工具，並會連同間接依賴與雜湊一起重新產生；兩個 manager 認得同一份檔案時，關掉不適用的那個。檢查方式見下方。確認不支援時關閉這個生態系的自動合併並記入結論；只是還沒實際看過升級 PR 時，手動清單加一項「確認第一個升級 PR 有一起更新 lockfile」，合併之後 |
+| Renovate 能更新 lockfile | 修改 | 確認 Renovate 有 manager 支援這份 lockfile 與產生它的工具，並會連同間接依賴與雜湊一起重新產生；兩個 manager 認得同一份檔案時，關掉不適用的那個。檢查方式見下方。確認不支援時關閉這個生態系的自動合併並記入結論；只是還沒實際看過升級 PR 時，手動清單加一項「確認第一個升級 PR 有一起更新 lockfile」，合併之後，負責人是維護者 |
 | Renovate 的冷卻期 | 修改 | 在 `renovate.json` 的 `packageRules` 加上下方的規則。preset 只設了 npm，沒有這條規則時，剛發布的版本會直接自動合併 |
 | Renovate 的自動合併 | 修改 | 這個生態系在 PR workflow 裡沒有 gate 或沒有驗證指令時，在 `packageRules` 加上 [components.md](components.md#renovate) 的不自動合併規則，把 `matchFileNames` 換成它的 `matchManagers`，並保留獨立的 `groupName`。其他生態系的測試不能證明它的升級沒問題 |
 | pre-push | 新增，選用 | 依結論。和其他生態系寫在同一個 hook，任何一個失敗都要讓 hook 失敗 |
@@ -81,7 +81,7 @@ pnpm、yarn、bun 可以改用 npm。先問維護者；選擇改用時，以下�
 
 ## 本機跑 gate（步驟 5）
 
-照 gate 步驟在本機執行同樣的指令與版本；本機沒有那個工具時，用釘住版本的容器映像跑。另外放一筆過期的例外跑一次，確認 gate 會失敗，再還原。自己寫的 workflow 步驟用 actionlint 檢查語法。查到的漏洞照步驟 5 處理，例外寫進這個生態系的清單。
+照 gate 步驟在本機執行同樣的指令與版本；本機沒有那個工具時，用釘住版本的容器映像跑。另外放一筆過期的例外跑一次，確認 gate 會失敗，再還原。查到的漏洞照步驟 5 處理，例外寫進這個生態系的清單。
 
 ## 專案 ADR 與回饋（步驟 6）
 

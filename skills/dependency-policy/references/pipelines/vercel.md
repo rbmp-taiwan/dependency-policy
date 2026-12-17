@@ -26,19 +26,19 @@
 
 | 元件 | 方式 | 內容 |
 |---|---|---|
-| 部署 workflow | 複製外殼、引用 action | 順序固定：checkout、生態系 gate、安裝、`vercel pull`、`vercel build --prod`、`vercel deploy --prebuilt --prod`。規則見下方「部署 workflow」 |
+| 部署 workflow | 複製外殼、引用 action | 順序固定：checkout、生態系入口、安裝、`vercel pull`、`vercel build --prod`、`vercel deploy --prebuilt --prod`。規則見下方「部署 workflow」 |
 | 關閉 Git 自動部署 | 修改或新增 | 設定檔加 `"git": { "deploymentEnabled": false }`，取代原本 `git.deploymentEnabled` 的內容。沒有設定檔就在 Root Directory 新增 `vercel.json` |
 | `.gitignore` 排除 `.vercel` | 修改 | 裡面有下載的環境變數 |
 | Renovate 升級 Vercel CLI | 修改 | `renovate.json` 的 `extends` 在中央 preset 之後加 `"customManagers:githubActionsVersions"`，它認得 workflow 裡 `# renovate:` 註解下面那一行 |
 | Preview 部署 | 修改，選用 | 預設不做。維護者需要時見下方「Preview」 |
-| 設定部署用的 secrets | 手動清單，合併之前 | 見下方「Vercel 的手動項目」。已有而且範圍正確時不適用 |
-| build 需要的 Secret 環境變數 | 手動清單，合併之前 | 只在偵測到時。維護者把值存成 GitHub secret |
-| 確認沒有 Deploy Hook | 手動清單，合併之前 | 見下方 |
+| 設定部署用的 secrets | 手動清單，合併之前 | 見下方「Vercel 的手動項目」。已有而且範圍正確時不適用。負責人：Vercel 專案的管理者 |
+| build 需要的 Secret 環境變數 | 手動清單，合併之前 | 只在偵測到時。把值存成 GitHub secret。負責人：repo 的管理者 |
+| 確認沒有 Deploy Hook | 手動清單，合併之前 | 見下方。負責人：Vercel 專案的管理者 |
 | 取代還有人用的 Deploy Hook | 修改，加上手動清單 | 只在偵測到時，見下方「取代 Deploy Hook」 |
-| 斷開 Git integration | 手動清單，合併之前 | 見下方，排在合併之前的最後一項 |
+| 斷開 Git integration | 手動清單，合併之前 | 見下方，排在合併之前的最後一項。負責人：Vercel 專案的管理者 |
 | 看著第一次部署 | 手動清單，合併之後 | 看 Actions 的 log；確認 Vercel 的 Deployments 頁面只多了一筆，而且來源是 CLI；打開網站。負責人：維護者 |
-| 盤點部署 token | 手動清單，合併之後 | 見下方 |
-| 用 Deployment Policy 只允許 CLI | 手動清單，合併之後，選用 | Pro 以上才有。Production 只允許 Vercel CLI，Git、Deploy Hook 等來源就算又被打開也不能部署。持有 token 的人仍然可以用 CLI 部署 |
+| 盤點部署 token | 手動清單，合併之後 | 見下方。負責人：Vercel 專案的管理者 |
+| 用 Deployment Policy 只允許 CLI | 手動清單，合併之後，選用 | Pro 以上才有。Production 只允許 Vercel CLI，Git、Deploy Hook 等來源就算又被打開也不能部署。持有 token 的人仍然可以用 CLI 部署。負責人：Vercel 專案的管理者 |
 
 Vercel 上沒有自己的映像，不需要每週重掃。
 
@@ -69,13 +69,13 @@ preview 也是部署，所以同樣要先過 gate。寫成另一個 workflow，�
 還有人需要（例如 CMS 發布後重建網站）時，讓對方改為觸發部署 workflow：
 
 - workflow 加 `workflow_dispatch:` 觸發，job 加 `if: github.ref == 'refs/heads/__DEPLOY_BRANCH__'`，否則別的分支也能部署到正式環境。已有 `if` 時用 `&&` 合併。
-- 手動清單，合併之前：建立只選這個 repo、權限只有 Actions: Read and write、有到期日的 GitHub fine-grained token，交給呼叫的一方。不用 `repository_dispatch`，它要 Contents 的寫入權限，等於讓對方能 push。
-- 手動清單，合併之後：對方改呼叫 `POST https://api.github.com/repos/<owner>/<repo>/actions/workflows/<檔名>/dispatches`，header `Authorization: Bearer <token>` 與 `Accept: application/vnd.github+json`，body `{"ref":"__DEPLOY_BRANCH__"}`，再實際觸發一次確認。workflow 要先進入預設分支才叫得動，所以 Deploy Hook 刪除後到這一步完成前，內容更新要靠手動執行 workflow；在計畫裡告訴維護者。
+- 手動清單，合併之前：建立只選這個 repo、權限只有 Actions: Read and write、有到期日的 GitHub fine-grained token，交給呼叫的一方。不用 `repository_dispatch`，它要 Contents 的寫入權限，等於讓對方能 push。負責人：repo 的管理者。
+- 手動清單，合併之後：對方改呼叫 `POST https://api.github.com/repos/<owner>/<repo>/actions/workflows/<檔名>/dispatches`，header `Authorization: Bearer <token>` 與 `Accept: application/vnd.github+json`，body `{"ref":"__DEPLOY_BRANCH__"}`，再實際觸發一次確認。workflow 要先進入預設分支才叫得動，所以 Deploy Hook 刪除後到這一步完成前，內容更新要靠手動執行 workflow；在計畫裡告訴維護者。負責人：呼叫方的管理者。
 - 對方不能自訂 header 或 body 時，和維護者討論：改成定時部署（`schedule`）、中間加一層轉送，或發布後手動執行 workflow。
 
 ### Vercel 的手動項目
 
-負責人都是 Vercel 專案的管理者，依這個順序做：
+依這個順序做：
 
 1. **設定部署用的 secrets**：在 Vercel 的 Account Settings → Tokens 建立只能存取這個專案的 token（Scope 選 team 再選專案），設到期日，存成 GitHub repo 的 secret `VERCEL_TOKEN`。`VERCEL_ORG_ID` 與 `VERCEL_PROJECT_ID` 是 team（個人帳號則是帳號）的 ID 與專案 ID，在 dashboard 的設定頁可以查到。到期前要換新的，否則部署會失敗；把到期日寫進這一項。
 2. **確認沒有 Deploy Hook**：Project Settings → Git → Deploy Hooks，全部刪除，而且要在斷開 Git **之前**看，斷開後這個區塊可能看不到。呼叫網址就會在 Vercel 上直接 build 與部署，不經過 gate，`git.deploymentEnabled` 也擋不住。還有人需要時，先完成下方的「取代 Deploy Hook」。

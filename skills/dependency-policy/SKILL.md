@@ -77,7 +77,7 @@ docker run --rm -i --network none rhysd/actionlint:1.7.12 - < .github/workflows/
 - **有 Docker**：用 gate 映像跑每個生態系的入口，指令在生態系參考檔。有部署用的 Dockerfile 時，再依 [references/dockerfile.md](references/dockerfile.md#本機跑-container-入口) build 映像、跑 `container` 入口並啟動一次容器。
 - **沒有 Docker**：跑生態系參考檔的替代指令，並把沒跑到的入口標為「首次掃描未完成」，加進手動清單。
 
-gate 擋下的每一筆都交給維護者決定修掉或列入例外，照決定處理後重跑。例外的起算日是今天，critical 最長 7 天、high 最長 30 天；手動清單加一項「在到期日前修補或續期」，寫明 ID 與日期，因為過期當天起部署會被擋。
+gate 擋下的每一筆都交給維護者決定修掉或列入例外，照決定處理後重跑。例外的起算日是今天，critical 最長 7 天、high 最長 30 天；手動清單加一項「在到期日前修補或續期」，寫明 ID 與日期，負責人是維護者，因為過期當天起部署會被擋。
 
 **完成條件**：跑過的每個入口都以 0 結束；沒跑到的都在手動清單裡。
 

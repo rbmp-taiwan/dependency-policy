@@ -39,6 +39,11 @@ describe('說明文件', () => {
   });
 });
 
+test('skill 指示的 actionlint 版本，和檢查範本用的相同', () => {
+  const versions = [readSkillFile('SKILL.md'), readFileSync(join(root, 'test/skill/actionlint.mjs'), 'utf8')].map((text) => /rhysd\/actionlint:([\d.]+)/.exec(text)[1]);
+  assert.equal(versions[0], versions[1]);
+});
+
 describe('範本', () => {
   // 裝進專案的 skill 也會被 Renovate 掃描，檔名符合就會對範本開 PR
   test('檔名不會被 Renovate 當成專案的設定', () => {
@@ -64,6 +69,14 @@ describe('workflow 範本', () => {
   test('每個外殼都有步驟可以組合', () => {
     assert.ok(workflows.length >= 2);
     for (const { text } of workflows) assert.doesNotMatch(text, /_STEPS__/);
+  });
+
+  test('Node 版本寫成範圍時，設定的就是那個範圍', () => {
+    const versions = templates.filter((path) => path.endsWith('.yml') && readSkillFile(path).includes('__NODE_VERSION__'))
+      .map((path) => /^ *node-version: .*$/m.exec(render(readSkillFile(path)))[0])
+      .map((line) => parse(line)['node-version']);
+    assert.ok(versions.length >= 2);
+    for (const version of versions) assert.equal(version, '>=24.20.0 <25');
   });
 
   for (const { name, text } of workflows) {

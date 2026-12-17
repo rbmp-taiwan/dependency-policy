@@ -9,16 +9,14 @@ import { createProject, installStubs, readCalls, runGate } from '../helpers/gate
 import { distrolessImage, serveNodeData } from '../helpers/node-runtime.mjs';
 import { auditCi, npm, npmProject } from '../helpers/npm-tools.mjs';
 import { utcDay } from '../helpers/records.mjs';
-import { readSkillFile, render, skillFiles } from '../helpers/skill.mjs';
+import { composeSteps, readSkillFile, render, skillFiles, stepsFor } from '../helpers/skill.mjs';
 import { scanned, trivy, vulnerability } from '../helpers/trivy-tool.mjs';
 
 describe('Cloud Build 範本', () => {
-  const shell = readSkillFile('templates/common/cloud-build.yml');
-  const [marker, indent] = /^( *)# __CLOUD_BUILD_STEPS__.*$/m.exec(shell);
-  const ecosystems = skillFiles.filter((path) => /^templates\/(?!common\/)[^/]+\/cloud-build-steps\.yml$/.test(path));
+  const shell = 'templates/common/cloud-build.yml';
+  const ecosystems = stepsFor(shell);
   const compose = (path, values) => {
-    const steps = readSkillFile(path).trimEnd().split('\n').map((line) => indent + line).join('\n');
-    const text = Object.entries(values).reduce((result, [name, value]) => result.replaceAll(name, value), shell.replace(marker, () => steps));
+    const text = Object.entries(values).reduce((result, [name, value]) => result.replaceAll(name, value), composeSteps(shell, path));
     return parse(render(text)).steps;
   };
   const values = { __GATE_IMAGE__: 'gate', __RUNTIME__: 'node', __IMAGE__: 'app:latest' };
@@ -57,6 +55,20 @@ describe('Cloud Build 範本', () => {
       assert.equal(code, 0, output);
     }
   });
+});
+
+// 映像裡沒有支援的 runtime 時，代入值是空字串
+test('每個範本的 runtime 都可以代入空字串', () => {
+  const values = skillFiles.filter((path) => /^templates\/.*\.yml$/.test(path) && readSkillFile(path).includes('__RUNTIME__')).map((path) => {
+    const line = readSkillFile(path).split('\n').find((text) => text.includes('__RUNTIME__'));
+    const parsed = parse(line.trim().replace('__RUNTIME__', '').replaceAll(/__[A-Z_]+__/g, 'example'));
+    return [path, parsed.runtime ?? parsed.args.at(-1)];
+  });
+  assert.deepEqual(values, [
+    ['templates/common/cloud-build.yml', '--runtime='],
+    ['templates/common/deploy-cloud-run.yml', ''],
+    ['templates/common/rescan.yml', ''],
+  ]);
 });
 
 describe('.trivyignore.yaml 範本', () => {

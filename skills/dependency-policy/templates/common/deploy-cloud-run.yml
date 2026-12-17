@@ -29,7 +29,7 @@ jobs:
       - uses: rbmp-taiwan/dependency-policy/container@__SHA__ # __TAG__
         with:
           image: ${{ env.IMAGE }}
-          runtime: __RUNTIME__
+          runtime: '__RUNTIME__'
       # 登入會在工作目錄留下憑證檔，所以排在 build 之後，不會被 COPY 進映像
       - uses: google-github-actions/auth@__SHA__ # __TAG__
         with:

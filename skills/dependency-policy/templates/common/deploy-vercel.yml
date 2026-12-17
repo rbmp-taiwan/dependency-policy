@@ -26,7 +26,7 @@ jobs:
       # __DEPLOY_STEPS__
       - uses: actions/setup-node@__SHA__ # __TAG__
         with:
-          node-version: __NODE_VERSION__
+          node-version: '__NODE_VERSION__'
           package-manager-cache: false
       # gate 留下的套件沒有跑過安裝腳本，vercel build 自己的安裝也不會補跑，所以先重新安裝
       - run: __INSTALL_COMMAND__

@@ -31,10 +31,13 @@ jobs:
           (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy)
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy "$SSH_TARGET" bash -s -- "$GITHUB_SHA" <<'REMOTE'
-          set -eu
-          cd __APP_DIR__
-          # 部署 gate 檢查過的那個 commit，不是分支最新的 commit
-          git fetch origin "$1"
-          git checkout --detach "$1"
-          __RELEASE_COMMANDS__
+          # 腳本從 stdin 送到 VM。用大括號包住，bash 會先讀完整段才執行；指令的 stdin 改成空的，才不會讀走後面的腳本
+          {
+            set -eu
+            cd __APP_DIR__
+            # 部署 gate 檢查過的那個 commit，不是分支最新的 commit
+            git fetch origin "$1"
+            git checkout --detach "$1"
+            __RELEASE_COMMANDS__
+          } < /dev/null
           REMOTE

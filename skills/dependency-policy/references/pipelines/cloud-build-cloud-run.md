@@ -16,19 +16,19 @@ Dockerfile、例外清單與重掃和其他 Cloud Run 管道相同，在 [docker
 
 ## 元件
 
-`templates/common/cloud-build.yml` 是完成後的樣子。已有建置設定時只補上兩種 gate 步驟，其他步驟與參數照舊；trigger 是 inline 時，以 inline 的內容為準，寫成 repo 根目錄的 `cloudbuild.yaml` 再補上。
+`templates/common/cloud-build.yml` 是完成後的樣子。已有建置設定時只補上兩種入口的步驟，其他步驟與參數照舊；trigger 是 inline 時，以 inline 的內容為準，寫成 repo 根目錄的 `cloudbuild.yaml` 再補上。
 
 | 元件 | 方式 | 內容 |
 |---|---|---|
-| 生態系 gate | 引用 | 每個生態系的 `templates/<生態系>/cloud-build-steps.yml`，取代 `# __CLOUD_BUILD_STEPS__`，在 build 與專案自己的安裝之前。每份 lockfile 各一步，`id` 加上目錄名稱以免重複 |
-| `container` gate | 引用 | 範本裡的 `gate-container` 步驟，在 build 與 push 之間。每個映像各一步。`--image` 和 build 的 tag 完全相同 |
+| 生態系入口 | 引用 | 每個生態系的 `templates/<生態系>/cloud-build-steps.yml`，取代 `# __CLOUD_BUILD_STEPS__`，在 build 與專案自己的安裝之前。每份 lockfile 各一步，`id` 加上目錄名稱以免重複 |
+| `container` 入口 | 引用 | 範本裡的 `gate-container` 步驟，在 build 與 push 之間。每個映像各一步。`--image` 和 build 的 tag 完全相同 |
 | 拆開 build 與 push | 修改 | 只在原本一步完成時。改成 `docker build`（buildx 用 `--load`）、gate、`docker push` 三步。`gcloud run deploy --source` 改成 `--image`。buildpacks 拿掉 `--publish` 就會把映像留在 Docker daemon，但基底不是精簡映像，和維護者討論要改用 Dockerfile 或記為偏離 |
 | gate 失敗就停下 | 修改 | gate 步驟不加 `allowFailure`、`allowExitCodes`。專案有用 `waitFor` 時，見下方「有 `waitFor` 的建置設定」 |
 | Renovate 認得建置設定 | 修改 | 只在檔名不是 `cloudbuild.yaml`、`cloudbuild.yml` 時。在 `renovate.json` 加 `"cloudbuild": { "managerFilePatterns": ["/<檔名的正規表示式>/"] }`，否則 gate 映像不會升級 |
-| trigger 改讀 repo 的建置設定 | 手動清單，合併之前 | 見下方。trigger 已經讀 repo 裡的同一個檔案時不適用 |
+| trigger 改讀 repo 的建置設定 | 手動清單，合併之前 | 見下方。trigger 已經讀 repo 裡的同一個檔案時不適用。負責人：GCP 專案管理者 |
 | 確認能拉取 gate 映像 | 手動清單，合併之前 | 見下方。負責人：能執行 Cloud Build 的人 |
 | private pool 的對外連線 | 手動清單，合併之前 | 只在使用 private pool 時。負責人：GCP 專案管理者 |
-| 看著第一次部署 | 手動清單，合併之後 | 看兩種 gate 步驟的 log、服務有沒有正常啟動。負責人：維護者 |
+| 看著第一次部署 | 手動清單，合併之後 | 看兩種入口的 log、服務有沒有正常啟動。負責人：維護者 |
 | 停用其他部署途徑 | 手動清單，合併之後 | 手動部署與其他 trigger 會繞過 gate。負責人：GCP 專案管理者 |
 
 **代入值**：
@@ -41,13 +41,13 @@ gate 步驟的 `name` 是 gate 映像，子命令寫在 `args`，不設 `entrypo
 
 ### 有 `waitFor` 的建置設定
 
-- 每個 build 都等**全部**的生態系 gate，每個 push 都等**全部**的 `container` gate。任何一個服務被擋下時，其他服務也不會先部署。生態系 gate 之間可以同時執行。
-- `container` gate 之間要排隊，每一步等前一個 `container` gate。Cloud Build 的步驟共用家目錄裡的 Trivy 快取，同時執行會因為快取被鎖住而失敗。
+- 每個 build 都等**全部**的生態系入口，每個 push 都等**全部**的 `container` 入口。任何一個服務被擋下時，其他服務也不會先部署。生態系入口之間可以同時執行。
+- `container` 入口之間要排隊，每一步等前一個 `container` 入口。Cloud Build 的步驟共用家目錄裡的 Trivy 快取，同時執行會因為快取被鎖住而失敗。
 - 其他步驟的 `waitFor` 照舊。
 
 ### trigger 改讀 repo 的建置設定
 
-負責人：GCP 專案管理者。排在合併之前**最後**做，接著馬上合併：切換後，建置設定還沒進入部署分支的 push 會失敗；反過來先合併，那次部署就不經過 gate。
+排在合併之前**最後**做，接著馬上合併：切換後，建置設定還沒進入部署分支的 push 會失敗；反過來先合併，那次部署就不經過 gate。
 
 1. 在 Cloud Build 的 trigger 頁面編輯，類型選「Cloud Build 設定檔」，位置選 repo，填入檔案路徑。
 2. substitutions 留在 trigger 上，名稱不變。**inline 內容裡直接寫著機密時，不能照抄進 repo**：改成 substitution（名稱以 `_` 開頭，保密程度和原本的 inline 相同）或 Secret Manager（較安全，build 的 SA 要有讀取權限），由維護者選，並在切換**之前**設定好。這個機密已經留在過去的 build 紀錄裡，建議維護者換掉。

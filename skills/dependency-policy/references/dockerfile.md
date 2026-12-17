@@ -16,7 +16,7 @@ runner 指最後一個 stage（或 build 時 `--target` 指定的 stage），也
 | builder 的 libc | builder 是 Alpine（musl）而精簡基底是 Debian（glibc）時，原生模組與 Prisma 這類附執行檔的套件會載入失敗 |
 | 語言 runtime 的版本 | builder、runner 與專案宣告的版本是否一致，和生態系參考檔指定的基底差多少 |
 | `.dockerignore` | 有沒有漏掉本機安裝的依賴，或誤排除 builder 要 `COPY` 的設定檔（常見的是 `.npmrc`、`.*`） |
-| 服務自訂的啟動指令 | 問維護者：Cloud Run 服務有沒有另外設定 `command` 或 `args`。有的話它會蓋掉映像的 `ENTRYPOINT`／`CMD`，改了啟動方式就要一起改，列入手動清單，和合併同時進行 |
+| 服務自訂的啟動指令 | 問維護者：Cloud Run 服務有沒有另外設定 `command` 或 `args`。有的話它會蓋掉映像的 `ENTRYPOINT`／`CMD`，改了啟動方式就要一起改，列入手動清單，和合併同時進行，負責人是 GCP 專案管理者 |
 | 啟動需要的環境變數 | 問維護者。步驟 5 要在本機啟動一次容器，缺的用假值 |
 
 ## 元件
@@ -26,7 +26,7 @@ runner 指最後一個 stage（或 build 時 `--target` 指定的 stage），也
 | builder 的設定檔 | 修改 | 安裝依賴之前的 `COPY` 加上生態系參考檔「Dockerfile」段列出的檔案 |
 | runner 基底 | 修改 | 見下方「換 runner 基底」 |
 | 所有 `FROM` 釘 digest | 修改 | 包括 builder，寫成 `<映像>:<tag>@<digest>`；值來自 `ARG` 時寫在 `ARG`。digest 的查法和 [gate 映像](components.md#代入值)相同。引用前一個 stage 的 `FROM` 不用釘 |
-| `.dockerignore` | 修改或新增 | 放在 build 的 context。排除 `.git` 與生態系參考檔列出的目錄；builder 要 `COPY` 的檔案被既有規則排除時，加 `!<檔名>` |
+| `.dockerignore` | 修改或新增 | 放在 build 的 context。排除 `.git` 與生態系參考檔列出的項目；沒有 `**/` 開頭的規則只比對 context 的根目錄；builder 要 `COPY` 的檔案被既有規則排除時，加 `!<檔名>` |
 | `.trivyignore.yaml` | 複製 | `templates/common/trivyignore.yaml`，放在 repo 根目錄，所有映像共用 |
 | `container` 入口 | 引用 | 位置由管道參考檔決定，`runtime` 的值見生態系參考檔；映像裡沒有支援的 runtime 時是空字串 |
 | 每週重掃 | 複製外殼、引用 action | 見 [cloud-run-rescan.md](cloud-run-rescan.md) |
@@ -41,9 +41,9 @@ Dockerfile 的改動要和部署 gate 在同一次合併上線：先上 gate 會
 
 | 做法 | 適合 |
 |---|---|
-| 改寫，換成精簡基底 | `npm start` 改成它背後的指令；啟動腳本的內容移進程式碼或 build。`HEALTHCHECK` 可以刪除：Cloud Run 的健康檢查是服務的 startup／liveness probe。維護者想保留同樣的檢查時，在手動清單加「設定 probe」 |
+| 改寫，換成精簡基底 | `npm start` 改成它背後的指令；啟動腳本的內容移進程式碼或 build。`HEALTHCHECK` 可以刪除：Cloud Run 的健康檢查是服務的 startup／liveness probe。維護者想保留同樣的檢查時，在手動清單加「設定 probe」，合併之後，負責人是 GCP 專案管理者 |
 | 換其他基底 | 執行時需要系統套件或外部指令。選維護中、套件較少的映像（例如 `-slim`）。runner 的 `RUN` 先升級既有套件再安裝（`apt-get upgrade -y`、`apt-get install -y --no-install-recommends`），並用映像附的一般使用者執行（例如 `USER node`）。和生態系參考檔指定的基底不同，記為**偏離** |
-| 先留在原本的基底 | 改寫的風險太高。漏洞列入例外，記為**偏離**，手動清單加一項「換掉 runner 基底」與期限 |
+| 先留在原本的基底 | 改寫的風險太高。漏洞列入例外，記為**偏離**，手動清單加一項「換掉 runner 基底」與期限，合併之後，負責人是維護者 |
 
 runtime 要換 major 版本、或 builder 要從 Alpine 換成 Debian 時，在計畫裡單獨列出，由維護者決定。
 
@@ -60,7 +60,7 @@ runtime 要換 major 版本、或 builder 要從 Alpine 換成 Debian 時，在�
    ```
 
    Windows 的 Git Bash 要先 `export MSYS_NO_PATHCONV=1`，並把 `$PWD` 換成 `$(pwd -W)`。
-3. **啟動一次**：`docker run --detach --name dependency-policy-check --env PORT=8080 --publish 127.0.0.1:8080:8080 dependency-policy-check`，加上啟動需要的環境變數。對 8080 送一個 HTTP 請求，再看 `docker logs`。收到應用程式的回應就算成功，狀態碼不限。連不到外部服務而無法回應時，log 要看得出程式已經執行到那裡，並在手動清單加「部署後確認服務正常」。
+3. **啟動一次**：`docker run --detach --name dependency-policy-check --env PORT=8080 --publish 127.0.0.1:8080:8080 dependency-policy-check`，加上啟動需要的環境變數。對 8080 送一個 HTTP 請求，再看 `docker logs`。收到應用程式的回應就算成功，狀態碼不限。連不到外部服務而無法回應時，log 要看得出程式已經執行到那裡，並在手動清單加「部署後確認服務正常」，合併之後，負責人是維護者。
 4. 刪除這次建立的容器與 `dependency-policy-check` 映像。
 
 **沒有 Docker**：三項（build、`container` 入口、啟動容器）都標為「首次掃描未完成」，手動清單加一項在合併**之前**，由有 Docker 的人執行上面的步驟；換基底沒有實際啟動過就上線，服務可能起不來。
