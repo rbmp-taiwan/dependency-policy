@@ -47,7 +47,7 @@
 
 - 用 `npm install-scripts approve <套件>`、`npm install-scripts deny <套件>` 寫入維護者的決定。`npm install-scripts ls` 只列出這台電腦裝了的套件，以 lockfile 偵測到的為準。
 - 這台電腦沒有安裝的（例如 macOS 專用的 `fsevents`），指令會回報 `ENOMATCH`，直接在 `package.json` 寫 `"<套件>": false` 或 `true`。
-- `approve` 預設釘住版本，例如 `"esbuild@0.25.12": true`。這個套件每次升級都要重新核准，升級 PR 在那之前會紅燈。維護者寧可不釘版本時，改用 `--no-allow-scripts-pin`。在計畫裡說明這個取捨；能拒絕的就拒絕，`deny` 不受版本影響。
+- `approve` 預設釘住版本，例如 `"esbuild@0.25.12": true`。這個套件每次升級都要重新核准，升級 PR 在那之前會紅燈。維護者寧可不釘版本時，改用 `--no-allow-scripts-pin`，並記為偏離。在計畫裡說明這個取捨；能拒絕的就拒絕，`deny` 不受版本影響。
 
 **pre-push**（維護者要安裝時）：既有的 hook 怎麼處理，先看 [components.md](../components.md#元件)；第 1 步只用在專案沒有任何 hook 工具、也沒有設定 `core.hooksPath` 時。
 
