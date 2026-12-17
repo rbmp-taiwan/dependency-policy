@@ -26,7 +26,7 @@
 
 | 角色 | 生效的元件 |
 |---|---|
-| 開發 | Renovate（Mend app 裝在這個 repo）、PR workflow、每週重掃、Dependabot alerts、追蹤 issue |
+| 開發 | Renovate（Mend app 裝在這個 repo）、PR workflow、每週重掃（只有容器專案）、Dependabot alerts、追蹤 issue |
 | 部署 | 部署 gate，以及管道參考檔的其他元件。每個部署 remote 的每條管道都要有 |
 | 每個 remote | 例外清單、生態系的設定檔、pre-push |
 
@@ -35,9 +35,9 @@
 | 元件 | 方式 | 內容 |
 |---|---|---|
 | 限定 workflow 執行的 repo | 修改 | 部署 workflow 與排程的 workflow 在每個 GitHub remote 上都會觸發。有兩個以上的 GitHub remote 時，在 job 加上下方的條件。PR workflow 不用加 |
-| Mend app 不選部署 remote | 手動清單，合併之後 | 部署 remote 的擁有者已經為所有 repo 安裝 Mend app 時，排除這個 repo，否則兩邊都會開升級 PR。負責人：部署 remote 的擁有者 |
+| Mend app 不選部署 remote | 手動清單，合併之前 | 部署 remote 的擁有者已經為所有 repo 安裝 Mend app 時，排除這個 repo，否則 `renovate.json` 一進去，Renovate 也會在那裡執行。負責人：部署 remote 的擁有者 |
 | 合回部署 remote 自己的 commit | 手動清單，合併之前 | 部署 remote 有開發 remote 沒有的 commit 時，列出是哪些。沒有合回來，push 會被拒絕，強制 push 則會蓋掉它們 |
-| 同步到部署 remote | 手動清單，合併之後的第一項 | 照維護者回答的方式，把導入的變更從開發 remote 送到每個部署 remote。第一次同步就是「合併」，排在「合併之前」的項目全部完成之後 |
+| 同步到部署 remote | 手動清單，合併之後的第一項 | 照維護者回答的方式，把導入的變更從開發 remote 送到每個部署 remote。第一次同步就是「合併」本身，在項目裡寫明要等「合併之前」的項目全部完成 |
 
 ```yaml
 if: github.repository == '__ROLE_REPO__'
@@ -54,6 +54,6 @@ if: github.repository == '__ROLE_REPO__'
 
 ## 寫進計畫與導入 ADR
 
-計畫的「偵測結果」與導入 ADR 的「remote 的角色」，每個 remote 一列：名稱、`<owner>/<repo>`、角色、部署分支與管道、程式碼怎麼同步過去。
+計畫的「偵測結果」與導入 ADR 的「remote 的角色」都用表格，每個 remote 一列（導入 ADR 把它獨立成一張表，取代範本原本的那一列）：名稱、`<owner>/<repo>`、角色、部署分支與管道、程式碼怎麼同步過去。
 
 **完成條件**：每個 remote 都有維護者確認過的角色；計畫裡每個元件、每項後台設定都寫明在哪個 remote 生效。

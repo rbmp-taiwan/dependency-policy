@@ -13,7 +13,7 @@
 | 既有設定 | `.npmrc`（包括有沒有被 `.gitignore` 排除）、`allowScripts`、`devEngines`、`audit-ci.jsonc` |
 | **執行 npm 的每個地方** | 本機、每個 workflow、部署主機、Dockerfile 的 Node 與 npm 版本。repo 裡看不到的（例如 VM）問維護者 |
 
-最後一項決定導入後會不會壞掉：`devEngines` 讓低於 11.18 的 npm 直接失敗，連 `npm ci` 與 `npm config get` 都不能用。Node 24 附的 npm 符合，Node 22 以下不符。每個不符合的地方都要有對策：
+最後一項決定導入後會不會壞掉：`devEngines` 讓低於 11.18 的 npm 直接失敗，連 `npm ci` 與 `npm config get` 都不能用。Node 24 從 24.20.0 起附的 npm 才符合，Node 22 以下不符，所以要看實際的 npm 版本，不能只看 Node 的 major。每個不符合的地方都要有對策：
 
 - **workflow**：改用 Node 24，或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
 - **部署主機**：手動清單，**合併之前**升級 npm 或 Node，否則合併後的第一次部署會失敗。
