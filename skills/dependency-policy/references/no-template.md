@@ -60,7 +60,7 @@ pnpm、yarn、bun 可以改用 npm。先問維護者；選擇改用時，以下�
 | PR 步驟 | 新增 | 同樣的 gate 步驟，放在**所有**生態系的安裝與驗證指令之前，因為那些指令會執行第三方程式碼。這個生態系的安裝與驗證指令接在其他生態系之後 |
 | Renovate 能更新 lockfile | 修改 | 確認 Renovate 有 manager 支援這份 lockfile 與產生它的工具，並會連同間接依賴與雜湊一起重新產生；兩個 manager 認得同一份檔案時，關掉不適用的那個。檢查方式見下方。確認不支援時關閉這個生態系的自動合併並記入結論；只是還沒實際看過升級 PR 時，手動清單加一項「確認第一個升級 PR 有一起更新 lockfile」，合併之後 |
 | Renovate 的冷卻期 | 修改 | 在 `renovate.json` 的 `packageRules` 加上下方的規則。preset 只設了 npm，沒有這條規則時，剛發布的版本會直接自動合併 |
-| Renovate 的自動合併 | 修改 | 這個生態系在 PR workflow 裡沒有 gate 或沒有驗證指令時，在 `packageRules` 為它的 `matchManagers` 設 `"automerge": false`。其他生態系的測試不能證明它的升級沒問題 |
+| Renovate 的自動合併 | 修改 | 這個生態系在 PR workflow 裡沒有 gate 或沒有驗證指令時，在 `packageRules` 加上 [components.md](components.md#renovate) 的不自動合併規則，把 `matchFileNames` 換成它的 `matchManagers`，並保留獨立的 `groupName`。其他生態系的測試不能證明它的升級沒問題 |
 | pre-push | 新增，選用 | 依結論。和其他生態系寫在同一個 hook，任何一個失敗都要讓 hook 失敗 |
 | 專案 ADR | 新增 | `templates/common/ecosystem-adr.md`，見下方 |
 

@@ -15,7 +15,7 @@
 
 最後一項決定導入後會不會壞掉：`devEngines` 讓低於 11.18 的 npm 直接失敗，連 `npm ci` 與 `npm config get` 都不能用。Node 24 從 24.20.0 起附的 npm 才符合，Node 22 以下不符，所以要看實際的 npm 版本，不能只看 Node 的 major。每個不符合的地方都要有對策：
 
-- **workflow**：改用 Node 24，或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
+- **workflow**：改用附有 npm 11.18 以上的 Node 版本，或在 `setup-node` 之後加 `npm install --global npm@__NPM_VERSION__`。後者的 `setup-node` 要設 `package-manager-cache: false` 並拿掉 `cache: npm`，因為它的快取會先執行 npm。
 - **部署主機**：手動清單，**合併之前**升級 npm 或 Node，否則合併後的第一次部署會失敗。
 - **本機**：不符合時，請維護者現在升級（`npm install --global npm@11`），步驟 4 需要 `npm install-scripts`。手動清單加一項，**合併之前**通知其他開發者。
 
@@ -40,7 +40,7 @@
 
 - `__LOCKFILE_DIR__`：lockfile 的目錄，相對於 repo 根目錄，根目錄是 `.`。
 - `__NODE_VERSION__`：專案部署時用的 Node major 版本。
-- `__NPM_VERSION__`：Node 22 以下才需要，用 npm 11 的最新正式版（`npm view npm@11 version --json` 的最後一個）。Node 24 以上刪除那一步。
+- `__NPM_VERSION__`：npm 11 的最新正式版（`npm view npm@11 version --json` 的最後一個）。`setup-node` 裝的 Node 附的 npm 已經是 11.18 以上時刪除那一步；`https://nodejs.org/dist/index.json` 列出每個 Node 版本附的 npm。`node-version` 只寫 major 時，runner 可能用預先安裝的較舊版本，所以要刪除那一步的話，`__NODE_VERSION__` 寫成下限，例如 `>=24.20.0 <25`。
 - `__VERIFY_COMMAND__`：維護者勾選的驗證指令，每個指令重複一次那個 step。一項都沒有時，連同 `setup-node`、`npm ci` 一起刪除，只留 cache 與 gate。
 
 **allowScripts**：
@@ -82,7 +82,7 @@ docker run --rm --platform linux/amd64 -v "$PWD:/workspace" -v /workspace/__LOCK
 
 [dockerfile.md](../dockerfile.md) 用到的 npm 專屬內容：
 
-- **builder 要 `COPY` 的設定檔**：`.npmrc`、`package.json`、`package-lock.json`；有 workspace 時加上每個 workspace 的 `package.json`。builder 的 npm 也要符合 `devEngines`，用 Node 24 的映像。
+- **builder 要 `COPY` 的設定檔**：`.npmrc`、`package.json`、`package-lock.json`；有 workspace 時加上每個 workspace 的 `package.json`。builder 的 npm 也要符合 `devEngines`，用附有 npm 11.18 以上的 Node 24 映像（`docker run --rm <映像> npm --version` 確認）。
 - **runner 基底**：`gcr.io/distroless/nodejs24-debian13:nonroot`。`ENTRYPOINT` 已經是 `node`，所以 `CMD` 只寫參數，例如 `["server.js"]`；映像裡沒有 `npm`，`npm start` 要換成它背後的檔案。
 - **`container` 入口的 `runtime`**：`node`。
 - **`.dockerignore`**：排除 `node_modules`。gate 裝的套件沒有跑過安裝腳本，不能進映像。

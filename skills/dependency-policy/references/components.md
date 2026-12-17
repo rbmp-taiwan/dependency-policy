@@ -19,8 +19,20 @@
 
 - 專案已有 Renovate 設定時改那一份：`extends` 加入中央 preset，並逐項列出和 preset 衝突的既有設定，由維護者決定移除或記為偏離。
 - `__DEV_BRANCH__` 是維護者回答的開發分支。Renovate 只讀**預設分支**上的設定，所以開發分支不是預設分支時，手動清單加一項「確認 `renovate.json` 已進入預設分支」，合併之後，負責人是維護者。
-- **自動合併至少要有一項驗證指令在 PR workflow 裡**（型別檢查、測試、build 任一）。一項都沒有、或維護者拒絕了 PR workflow 時，在最上層加 `"automerge": false`（會關掉 preset 的所有自動合併），並在計畫與導入 ADR 寫明原因。
+- **自動合併至少要有一項驗證指令在 PR workflow 裡**（型別檢查、測試、build 任一），而且**每份 lockfile 各自判斷**：別的 lockfile 的測試不能證明這一份的升級沒問題。在計畫與導入 ADR 寫明哪些不自動合併與原因。
+  - 全部都沒有、或維護者拒絕了 PR workflow：在最上層加 `"automerge": false`，會關掉 preset 的所有自動合併。
+  - 只有部分 lockfile 沒有：每一份在 `packageRules` 加一條下方的規則。`groupName` 不能省：preset 把非 major 合成一個 PR，裡面只要有一項不自動合併，整個 PR 就不會自動合併。lockfile 在根目錄時，`matchFileNames` 改成列出它的 `package.json` 與每個 workspace 的 `package.json`。
 - 開發分支同時是部署分支時，自動合併的升級會直接部署，在計畫裡說明。
+
+```json
+{
+  "description": "__LOCKFILE_DIR__ 沒有驗證指令，升級由人合併",
+  "matchFileNames": ["__LOCKFILE_DIR__/**"],
+  "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+  "groupName": "non-major dependencies (__LOCKFILE_DIR__)",
+  "automerge": false
+}
+```
 
 ## PR workflow
 

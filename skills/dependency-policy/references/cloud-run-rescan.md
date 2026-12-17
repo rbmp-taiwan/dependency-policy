@@ -52,13 +52,14 @@ gcloud artifacts repositories add-iam-policy-binding <repository> --project=<專
 gcloud iam workload-identity-pools create <pool> --project=<專案 ID> --location=global
 gcloud iam workload-identity-pools providers create-oidc <provider> --project=<專案 ID> --location=global \
   --workload-identity-pool=<pool> --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
-  --attribute-condition="assertion.repository in ['<owner>/<repo>']"
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.repository_id in ['<repo ID>']"
 
 gcloud iam service-accounts add-iam-policy-binding <SA email> --project=<專案 ID> --role=roles/iam.workloadIdentityUser \
-  --member="principalSet://iam.googleapis.com/projects/<project number>/locations/global/workloadIdentityPools/<pool>/attribute.repository/<owner>/<repo>"
+  --member="principalSet://iam.googleapis.com/projects/<project number>/locations/global/workloadIdentityPools/<pool>/attribute.repository_id/<repo ID>"
 ```
 
-- `attribute-condition` 明列允許的 repo。沿用既有的 provider 時，確認它有對應 `attribute.repository`，並把這個 repo 加進條件，保留原本的 repo。
+- `<repo ID>` 是數字，用 `gh api repos/<owner>/<repo> --jq .id` 查。不用名稱：repo 或帳號刪除、改名後，別人可以註冊同樣的名稱來冒用；數字不會重複使用。手動清單同時寫出 repo 名稱，管理者才看得懂。
+- `attribute-condition` 明列允許的 repo。沿用既有的 provider 時，加上 `attribute.repository_id` 的對應，並把這個 repo 加進條件，保留原本的對應與條件。
 - 最後一個指令只讓這個 repo 使用這個 SA，既有的 pool 也要做。
 - 權限生效最多要等約 5 分鐘。

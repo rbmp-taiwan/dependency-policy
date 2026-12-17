@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { readSkillFile, render, skillFiles } from '../helpers/skill.mjs';
+import { codeBlocks, readSkillFile, render, skillFiles } from '../helpers/skill.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const readRepoFile = (path) => readFileSync(join(root, path), 'utf8');
-const codeBlocks = (path, language) => [...readSkillFile(path).matchAll(new RegExp(`^\`\`\`${language}\\n(.*?)^\`\`\`$`, 'gms'))].map(([, code]) => code);
 
 test('指向中央 repo 的連結，檔案都存在', () => {
   const links = skillFiles.filter((path) => path.endsWith('.md')).flatMap((path) =>
