@@ -20,13 +20,30 @@ const samples = {
   __SHA__: 'ab'.repeat(20),
   __TAG__: 'v1.0.0',
   __LOCKFILE_DIR__: '.',
+  // YAML 裡沒有引號就無法解析的寫法
+  __NODE_VERSION__: '>=24.20.0 <25',
   __VERIFY_COMMAND__: 'npm test',
 };
 
 /** 每個佔位符換成範例值。 */
 export const render = (text) => placeholders(text).reduce((result, name) => result.replaceAll(name, samples[name] ?? 'example'), text);
 
-const stepsMarker = /^( *)# (__(PR|DEPLOY)_STEPS__).*$/m;
+const stepsMarker = /^( *)# __(PR|DEPLOY|CLOUD_BUILD)_STEPS__.*$/m;
+
+/** 這個外殼可以接的步驟範本，每個生態系一份；沒有標記時回傳 null。 */
+export function stepsFor(shell) {
+  const [, , kind] = stepsMarker.exec(readSkillFile(shell)) ?? [];
+  if (kind === undefined) return null;
+  const file = `${kind.toLowerCase().replace('_', '-')}-steps.yml`;
+  return skillFiles.filter((path) => path.startsWith('templates/') && !path.startsWith('templates/common/') && path.endsWith(`/${file}`));
+}
+
+/** 把步驟接在外殼的標記上：取代那一行，並對齊縮排。還沒有代入值。 */
+export function composeSteps(shell, steps) {
+  const [, indent] = stepsMarker.exec(readSkillFile(shell));
+  const lines = readSkillFile(steps).trimEnd().split('\n').map((line) => (line === '' ? '' : indent + line));
+  return readSkillFile(shell).replace(stepsMarker, () => lines.join('\n'));
+}
 
 /**
  * 把 workflow 外殼和每個生態系的步驟組合成完整的 workflow，回傳 [{ name, text }]。
@@ -36,15 +53,9 @@ export function composedWorkflows() {
   return skillFiles
     .filter((path) => /^templates\/common\/.*\.ya?ml$/.test(path) && /^jobs:/m.test(readSkillFile(path)))
     .flatMap((path) => {
-      const shell = readSkillFile(path);
-      const [, indent, , kind] = stepsMarker.exec(shell) ?? [];
-      if (kind === undefined) return [{ name: path, text: render(shell) }];
-      return skillFiles
-        .filter((file) => new RegExp(`^templates/(?!common/)[^/]+/${kind.toLowerCase()}-steps\\.yml$`).test(file))
-        .map((file) => {
-          const steps = readSkillFile(file).trimEnd().split('\n').map((line) => (line === '' ? '' : indent + line)).join('\n');
-          return { name: `${path} + ${file}`, text: render(shell.replace(stepsMarker, () => steps)) };
-        });
+      const steps = stepsFor(path);
+      if (steps === null) return [{ name: path, text: render(readSkillFile(path)) }];
+      return steps.map((file) => ({ name: `${path} + ${file}`, text: render(composeSteps(path, file)) }));
     });
 }
 

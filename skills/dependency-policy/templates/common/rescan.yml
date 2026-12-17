@@ -30,7 +30,7 @@ jobs:
           - project: __PROJECT_ID__
             region: __REGION__
             service: __SERVICE__
-            runtime: __RUNTIME__
+            runtime: '__RUNTIME__'
     steps:
       # 重掃用的例外清單就是部署 gate 的 .trivyignore.yaml
       - uses: actions/checkout@__SHA__ # __TAG__
