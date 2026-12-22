@@ -14,7 +14,7 @@
 | 描述舊流程的文件 | 修改 | 全部 | 計畫改變了人怎麼操作時，更新專案文件裡描述舊做法的段落，規則見下方「描述舊流程的文件」 |
 | 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR。維護者要保留時，手動清單加一項「決定何時移除」，合併之後，負責人是維護者 |
 | `gate-bypass.yaml` | 不寫入 | — | 只在資料源中斷時由維護者手寫。計畫不列，導入 ADR 的範本已附上寫法的連結 |
-| 安裝 Mend Renovate app | 手動清單，合併之後 | 全部 | 裝在 repo 的擁有者底下並選取這個 repo。mode 選「Scan and Alert」，不要用預設的「Scan Only」：Scan Only 不開 PR 也不建 Dependency Dashboard，PR workflow 與自動合併因此都不會運作，而且沒有任何錯誤訊息。負責人：擁有者帳號或組織的管理者 |
+| 安裝 Mend Renovate app | 手動清單，合併之後 | 全部 | 裝在 repo 的擁有者底下並選取這個 repo。mode 選「Scan and Alert」，不要用預設的「Scan Only」：Scan Only 不開 PR 也不建 Dependency Dashboard，PR workflow 與自動合併因此都不會運作，而且沒有任何錯誤訊息。有自動合併時，升級 PR 綠燈後要等 Renovate 下一次執行才會合併，時間不固定，可能超過一天；等不及時，維護者在 Dependency Dashboard 最下方勾選「Check this box to trigger a request for Renovate to run again on this repository」。負責人：擁有者帳號或組織的管理者 |
 | 開啟 Dependabot alerts | 手動清單，合併之後 | 個人帳號的 repo；組織的 repo 問維護者是否已由組織統一開啟 | Renovate 靠它得知新的漏洞。只開 alerts，security updates 保持關閉。負責人：repo 的管理者 |
 
 ## Renovate

@@ -23,6 +23,7 @@
 ## 決定
 
 - **PR workflow 的驗證指令**：〈實際執行的指令。拿掉 build 或改用假值時寫原因；一項都沒有時寫明「沒有驗證指令，所以關閉自動合併」；只有部分 lockfile 沒有時，寫明是哪幾份〉
+- **自動合併的時機**：升級 PR 綠燈後不會馬上合併，要等 Renovate 下一次執行。執行時間不固定，可能超過一天；分支在等待期間被重建的話，要從頭再等。等不及時，在 Dependency Dashboard 最下方勾選「Check this box to trigger a request for Renovate to run again on this repository」手動觸發（[0001 §6](https://github.com/rbmp-taiwan/dependency-policy/blob/__VERSION__/docs/adr/0001-dependency-policy.md#6-升級)）。〈關閉了所有自動合併時刪掉這一項〉
 - **pre-push hook**：〈有安裝／沒有安裝〉
 - **帶安裝腳本的依賴**：〈允許哪些、拒絕哪些與原因〉
 - **被取代的既有 ADR**：〈哪份 ADR 描述的流程被這次導入取代、改成什麼；沒有就寫「無」〉
