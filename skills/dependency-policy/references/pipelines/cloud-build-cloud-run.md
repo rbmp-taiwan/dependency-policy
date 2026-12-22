@@ -42,7 +42,7 @@ Dockerfile、例外清單與重掃和其他 Cloud Run 管道相同，在 [docker
   docker buildx imagetools inspect <映像> --format '{{json .Manifest}}'
   ```
 
-gate 步驟的 `name` 是 gate 映像，子命令寫在 `args`，不設 `entrypoint`，也不用掛載 `docker.sock`。Cloud Build 能不帶憑證從 GHCR 拉取（2026-12-16 實測）。每次部署約多 1–3 分鐘。原本的步驟有 `dir` 時，gate 步驟仍在 repo 根目錄執行，lockfile 的位置用 `--lockfile-dir` 指定。
+gate 步驟的 `name` 是 gate 映像，子命令寫在 `args`，不設 `entrypoint`，也不用掛載 `docker.sock`。Cloud Build 能不帶憑證從 GHCR 拉取（2026-12-16 實測）。每次部署多出 gate 的時間，包括拉取 gate 映像，估法見 [components.md](../components.md#gate-的耗時)。原本的步驟有 `dir` 時，gate 步驟仍在 repo 根目錄執行，lockfile 的位置用 `--lockfile-dir` 指定。
 
 ### 有 `waitFor` 的建置設定
 

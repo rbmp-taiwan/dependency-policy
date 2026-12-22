@@ -34,7 +34,7 @@ Dockerfile、例外清單與重掃和其他 Cloud Run 管道相同，在 [docker
 | 看著第一次部署 | 手動清單，合併之後 | 看兩種入口的 log、服務有沒有正常啟動。負責人：維護者 |
 | 停用其他部署途徑 | 手動清單，合併之後 | 手動部署與 Cloud Build trigger 會繞過 gate。負責人：GCP 專案管理者 |
 
-每次部署約多 1–3 分鐘；私人 repo 計入 Actions 分鐘數。
+每次部署多出 gate 的時間，估法見 [components.md](../components.md#gate-的耗時)；私人 repo 計入 Actions 分鐘數。
 
 **代入值**：
 
