@@ -38,6 +38,8 @@
 npx skills add rbmp-taiwan/dependency-policy@<tag> --skill dependency-policy
 ```
 
+更新後要 commit 哪些路徑，照 [`.claude/` 的 skill 不進 git](components.md#claude-的-skill-不進-git)；重跑時也會依它比對漂移。
+
 `npx skills update` 只會重抓安裝時的那個 tag，不會換到新版本。引用的 tag 在遠端不存在時，上面的指令會失敗，改請維護者先查明引用為什麼被改成那個版本。
 
 ## 3. 重跑時的偵測與計畫

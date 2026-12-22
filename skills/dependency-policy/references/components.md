@@ -10,6 +10,7 @@
 | PR workflow | 複製外殼、引用 action | 全部 | `templates/common/pr.yml` 寫成 `.github/workflows/dependency-policy.yml`，規則見下方「PR workflow」 |
 | pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。已有 pre-push 時保留原本的內容，加在它**成功結束之前**：結尾若是 `exit 0` 或 `exec`，加在那一行前面，否則永遠不會執行。專案用別的 hook 工具或自己的 `core.hooksPath` 時，照那個方式加，不安裝新工具，並記為偏離 |
 | 導入 ADR | 複製 | 全部 | `templates/common/adoption-adr.md`，步驟 6 寫入 |
+| `.claude/` 的 skill 不進 git | 修改 | `.agents/skills/dependency-policy` 與 `.claude/skills/dependency-policy` 都存在 | `.gitignore` 加上 `.claude/` 那份，規則見下方「`.claude/` 的 skill 不進 git」 |
 | 描述舊流程的文件 | 修改 | 全部 | 計畫改變了人怎麼操作時，更新專案文件裡描述舊做法的段落，規則見下方「描述舊流程的文件」 |
 | 移除 Dependabot 的升級設定 | 刪除檔案 | 有 `.github/dependabot.yml` | 升級統一由 Renovate 負責，兩邊都開會重複開 PR。維護者要保留時，手動清單加一項「決定何時移除」，合併之後，負責人是維護者 |
 | `gate-bypass.yaml` | 不寫入 | — | 只在資料源中斷時由維護者手寫。計畫不列，導入 ADR 的範本已附上寫法的連結 |
@@ -52,6 +53,16 @@
 3. 寫不出正確的內容（細節在 repo 以外、查不到）或維護者拒絕時，手動清單加一項「更新 <檔案> 的 <段落>」，合併之前，負責人是維護者。
 4. 找到的是既有的 ADR 時不修改，它是當時的紀錄；在導入 ADR 的「決定」寫明它描述的流程已被取代。
 5. 沒有找到時，在計畫第 2 部分寫明搜尋過的關鍵字。
+
+## `.claude/` 的 skill 不進 git
+
+同時裝給 Claude Code 與讀 `.agents/skills/` 的 agent（例如 Codex）時，`.claude/skills/dependency-policy` 是連到 `.agents/skills/dependency-policy` 的連結；Windows 上的 junction git 不認得，會把同樣的檔案 commit 第二份，換一台機器 checkout 就變成兩份各自升級。
+
+1. **兩個目錄都存在**：只有 `.agents/` 那份進 git。`.claude/` 那份不論是連結還是目錄都不 commit，`npx skills install -a claude-code` 可以從 `skills-lock.json` 重建。
+   - `git check-ignore -q --no-index .claude/skills/dependency-policy` 失敗（還沒忽略）時，計畫第 2 部分加一項「`.gitignore` 加上 `/.claude/skills/dependency-policy`」；已經忽略時，在第 2 部分寫明不用改。
+   - `git ls-files .claude/skills/dependency-policy` 有輸出（已經被 git 追蹤，例如之前 commit 了兩份）時，不論 `.gitignore` 有沒有忽略，手動清單加一項「執行 `git rm -r --cached .claude/skills/dependency-policy` 後 commit」，合併之前，負責人是維護者。這個指令只從 index 移除，不刪工作目錄裡的檔案；`.gitignore` 不會讓 git 停止追蹤已經追蹤的檔案。
+2. **只有其中一個存在**（例如只裝給 Claude Code）：它就是唯一的一份，照原樣 commit，不加 `.gitignore`。
+3. 步驟 6 回報的 commit 清單寫出具體路徑：`skills-lock.json`，加上進 git 的那一份 skill 目錄。忽略了 `.claude/` 那份時，提醒維護者：其他人 clone 之後要執行 `npx skills install -a claude-code`，Claude Code 才找得到 skill。
 
 ## 代入值
 
