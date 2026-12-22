@@ -174,6 +174,10 @@
 - **Dependabot 只開 alerts**，作為依賴新 CVE 的訊號，由 Renovate 讀取後開修補 PR。security updates 和 version updates 都不開。
   - 組織用 org 層級的 security configuration，一次為所有 repo 開啟。
   - 個人帳號下的 repo 要逐一開啟。
+  - 這條路不保證有修補 PR（實測）：
+    - Dependabot alert 可能比 gate 的掃描器晚出現。實測時 advisory 經 GitHub 審核後約 6 小時，gate 已經擋下，alert 還沒有出現。
+    - Renovate 的修補 PR 只能在既有的版本範圍內更新間接依賴。要升上層套件的 major 才能修時，不會有修補 PR。
+    - 這兩種情況下，維護者只會從 PR workflow 或部署 gate 失敗得知漏洞，要自己升級或照第 3 節加例外。
 - **preset 的規則**：
   - `config:best-practices`，包含 Dockerfile 基底映像的 digest 釘選。
   - 每個生態系的 `minimumReleaseAge` 和該生態系套件管理器的冷卻期對齊（生態系 ADR）。bot 的冷卻期如果比較短，提出的版本套件管理器會拒絕安裝。
@@ -185,6 +189,7 @@
   - major 各自開 PR，由人工合併。
   - 關閉 `config:best-practices` 預設啟用的 lock file maintenance。Renovate 不能把它和其他升級合成同一個 PR，每個 repo 每週會多一個 PR。代價是間接依賴的一般更新較慢；high 以上的漏洞仍由 gate 擋下。
   - `automergeType: "pr"`、`platformAutomerge: false`：由 Renovate 確認所有 check 都成功後才合併，不依賴 GitHub 的 branch protection。管理者仍然可以手動合併紅燈的 PR，這個漏洞由部署 gate 補上。
+    - 代價是只有 Renovate 執行時才會合併（實測）。check 變成綠燈不會觸發 Renovate，要等它下一次執行。Mend Community Cloud 的執行時間不固定，實測曾經超過一天沒有執行。等不及時，維護者在 Dependency Dashboard 手動觸發。分支在等待期間被重建的話，要從頭再等一次。
 - **PR workflow**：有 Renovate 的開發 remote 一律加一個，Renovate 只在它綠燈時自動合併。
   - 觸發只用 `pull_request`，不加 `push`：大多數 repo 直接 push，加了只會浪費分鐘數。人工開的 PR 也會跑。
   - 一定要跑每個生態系的入口。
@@ -333,6 +338,8 @@
 - 部署 gate 依賴公開的中央 repo，以及 GHCR。
 - 資料源中斷時部署會停下，直到恢復或有人 commit `gate-bypass.yaml`。
 - 有 Renovate 的 repo 都多一個 PR workflow，要消耗 Actions 分鐘數。
+- 升級 PR 綠燈後不會馬上自動合併，要等 Renovate 下一次執行（第 6 節）。
+- 新漏洞擋下所有 PR 與部署時，不一定有 alert 或修補 PR，維護者要從失敗的 check 發現（第 6 節）。
 - 新的生態系要先在專案裡討論過，才會成為範本；在那之前，各專案的做法可能不一致。
 
 ## 考慮過但不採用
