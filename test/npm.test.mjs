@@ -16,6 +16,19 @@ test('乾淨的專案通過', (t) => {
   );
 });
 
+test('依序印出安裝、簽章驗證、和 registry 比對、漏洞檢查的耗時', (t) => {
+  const result = runGate(t, { args: ['npm'], cwd: createProject(t, npmProject), tools: cleanTools });
+
+  assert.equal(result.code, 0, result.output);
+  const timed = result.output.split('\n').filter((line) => /^\[gate\] .*（.*耗時 \d+\.\d 秒）$/.test(line));
+  assert.deepEqual(timed.map((line) => line.replace(/\d+\.\d 秒/, 'N 秒')), [
+    '[gate] 安裝完成（npm ci，耗時 N 秒）',
+    '[gate] 簽章驗證通過（npm audit signatures，耗時 N 秒）',
+    '[gate] lockfile 的 1 個套件和 registry 上的內容一致（耗時 N 秒）',
+    '[gate] 漏洞檢查通過（npm audit、audit-ci，耗時 N 秒）',
+  ]);
+});
+
 // 輸出取自真實的 audit-ci 7.1.1
 for (const [severity, advisory] of [
   ['high', 'GHSA-35jh-r3h4-6jhm|lodash'],

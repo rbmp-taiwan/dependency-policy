@@ -113,6 +113,9 @@ export const idOf = ({ name, version }) => `${name}@${version}`;
 /** 要和 registry 比對的套件。 */
 export const fromRegistry = (dependencies) => dependencies.filter(({ local, bundled }) => !local && !bundled);
 
+/** 安裝後實際沒有在這個平台的套件，例如其他平台的選用套件。要在安裝之後呼叫。 */
+export const notInstalled = (cwd, dependencies) => dependencies.filter(({ location }) => !existsSync(join(cwd, location, 'package.json')));
+
 /**
  * 確認每個套件的 integrity 就是 registry 上那個「名稱@版本」的內容，有任何不同就擋下。
  * published 是「名稱@版本」→ { sha1, sha512 }，base64。npm ci 已經確認過下載的內容符合 integrity。

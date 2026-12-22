@@ -246,3 +246,24 @@ test('安裝時不接受 git 與 registry 以外的網址，不依賴專案的 .
 
   assertBlocked(run(t, { 'node_modules/lodash': foreign }, { responses: [refused] }), /安裝失敗/, /lodash@4\.17\.11.*evil\.example/);
 });
+
+test('比對前列出套件數，以及其中幾個沒有安裝在這個平台', (t) => {
+  const packages = {
+    'node_modules/lodash': lockedLodash,
+    // 其他平台的選用套件，npm ci 不會安裝
+    'node_modules/@esbuild/win32-x64': locked({ version: '0.20.0', optional: true, os: ['win32'], cpu: ['x64'] }),
+  };
+  const options = {
+    manifest: { dependencies: { lodash: '4.17.11' }, optionalDependencies: { '@esbuild/win32-x64': '0.20.0' } },
+    responses: [published('lodash@4.17.11', '@esbuild/win32-x64@0.20.0')],
+  };
+  const installedFiles = (...folders) => Object.fromEntries(folders.map((folder) => [`node_modules/${folder}/package.json`, { name: folder, version: '1.0.0' }]));
+
+  const missing = run(t, packages, { ...options, files: installedFiles('lodash') });
+  assertPassed(missing);
+  assert.match(missing.output, /\[gate\] 和 registry 比對 2 個套件，其中 1 個沒有安裝在這個平台\n/);
+
+  const all = run(t, packages, { ...options, files: installedFiles('lodash', '@esbuild/win32-x64') });
+  assertPassed(all);
+  assert.match(all.output, /\[gate\] 和 registry 比對 2 個套件，其中 0 個沒有安裝在這個平台\n/);
+});

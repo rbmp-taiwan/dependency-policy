@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import semver from 'semver';
 import { bypassOptions, loadBypasses } from '../lib/bypass.mjs';
 import { readSource, retryUnavailable } from '../lib/data-source.mjs';
 import { loadExceptions } from '../lib/exceptions.mjs';
 import { GateFailure } from '../lib/gate-failure.mjs';
-import { fromRegistry, readLockfile, rejectForeignContent, rejectUndeclaredSources } from '../lib/npm-lockfile.mjs';
+import { fromRegistry, notInstalled, readLockfile, rejectForeignContent, rejectUndeclaredSources } from '../lib/npm-lockfile.mjs';
 import { fetchFlags, probeAdvisories, publishedReader, readSignatures } from '../lib/npm-sources.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
 import { sources } from '../lib/sources.mjs';
@@ -37,6 +38,9 @@ const installFlags = [
   '--install-strategy=hoisted',
 ];
 
+/** 從 start（performance.now() 的值）到現在的耗時，用來找出 gate 慢在哪一步。 */
+const elapsedSince = (start) => `耗時 ${((performance.now() - start) / 1000).toFixed(1)} 秒`;
+
 async function checkToolVersions(cwd) {
   const npm = await readVersion('npm', { cwd });
   // satisfies 不接受 prerelease，它們的行為不一定和正式版相同
@@ -64,20 +68,24 @@ function describeForeign({ dependencies }, { stderr }) {
 }
 
 async function checkSignatures(bypasses, { cwd }) {
+  const start = performance.now();
   const signatures = await readSource(sources.npmSignatures, bypasses, () => readSignatures(npmFlags, { cwd }));
   if (signatures?.problems.length > 0) {
     throw new GateFailure(`簽章驗證未通過（npm audit signatures），尚未檢查漏洞：\n${signatures.problems.map((problem) => `  - ${problem}`).join('\n')}`);
   }
+  if (signatures) console.log(`[gate] 簽章驗證通過（npm audit signatures，${elapsedSince(start)}）`);
 }
 
 /** 簽章只證明 registry 上的「名稱@版本」沒有問題，這裡確認 lockfile 安裝的就是它。 */
 async function checkContent(lockfile, bypasses, { cwd }) {
   const packages = fromRegistry(lockfile.dependencies);
   if (packages.length > 0) {
+    const start = performance.now();
+    console.log(`[gate] 和 registry 比對 ${packages.length} 個套件，其中 ${notInstalled(cwd, packages).length} 個沒有安裝在這個平台`);
     const source = await readSource(sources.npmSignatures, bypasses, publishedReader(packages, npmFlags, { cwd }));
     if (source) {
       rejectForeignContent(lockfile.dependencies, source.published);
-      console.log(`[gate] lockfile 的 ${packages.length} 個套件和 registry 上的內容一致`);
+      console.log(`[gate] lockfile 的 ${packages.length} 個套件和 registry 上的內容一致（${elapsedSince(start)}）`);
     }
   }
   rejectUndeclaredSources(cwd, lockfile);
@@ -122,8 +130,10 @@ export const npmEntry = {
     await checkToolVersions(cwd);
     await rejectWorkspaceFilter(cwd);
 
+    const installStart = performance.now();
     const install = await runTool('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', ...installFlags, ...npmFlags], { cwd });
     if (install.code !== 0) throw new GateFailure(`安裝失敗（npm ci），尚未檢查簽章與漏洞。原因見上方 npm 的輸出。${describeForeign(lockfile, install)}`);
+    console.log(`[gate] 安裝完成（npm ci，${elapsedSince(installStart)}）`);
 
     // 沒有依賴時 npm audit signatures 會以失敗結束
     if (lockfile.dependencies.length === 0) console.log('[gate] lockfile 裡沒有依賴，略過簽章驗證');
@@ -131,7 +141,11 @@ export const npmEntry = {
     await checkContent(lockfile, bypasses, { cwd });
 
     // audit-ci 的輸出看不出讀不到的原因，所以 gate 先讀一次，確認讀得到再交給它判斷
+    const auditStart = performance.now();
     const readable = await readSource(sources.npmAdvisories, bypasses, () => probeAdvisories(npmFlags, { cwd }));
-    if (readable) await checkVulnerabilities(exceptions, { cwd });
+    if (readable) {
+      await checkVulnerabilities(exceptions, { cwd });
+      console.log(`[gate] 漏洞檢查通過（npm audit、audit-ci，${elapsedSince(auditStart)}）`);
+    }
   },
 };
