@@ -87,7 +87,7 @@ npx skills add rbmp-taiwan/dependency-policy@<tag> --skill dependency-policy
 
 - 原本的「導入時的規則版本」保留，同一行後面加上或更新「最近一次重跑：`__VERSION__`（〈日期〉）」。
 - 規則的連結改成 `__VERSION__`。
-- 更新「專案現況」、「決定」與「偏離」，刪掉已經不成立的。
+- 更新「專案現況」、「決定」、「Actions 分鐘數」與「偏離」，刪掉已經不成立的。原檔沒有「Actions 分鐘數」時，照範本補上，列入計畫。
 - 找不到時，用 `templates/common/adoption-adr.md` 補上，列入計畫。
 
 **追蹤 issue**：手動清單和 issue 的內文不一致、或 issue 已關閉但還有未完成的項目時，才更新。
