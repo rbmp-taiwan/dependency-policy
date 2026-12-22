@@ -8,6 +8,10 @@
 |---|---|---|---|
 | Renovate 設定 | 複製外殼、引用 preset | 全部 | `templates/common/renovate.template.json` 寫成 `renovate.json`，規則見下方「Renovate」 |
 | PR workflow | 複製外殼、引用 action | 全部 | `templates/common/pr.yml` 寫成 `.github/workflows/dependency-policy.yml`，規則見下方「PR workflow」 |
+| 每週重掃 workflow | 複製外殼、引用 action | 全部 | `templates/common/rescan.yml` 寫成 `.github/workflows/dependency-policy-rescan.yml`，規則見下方「每週重掃」 |
+| 確認重掃 workflow 已進入預設分支 | 手動清單，合併之後 | 開發分支或部署分支不是預設分支 | GitHub 只在預設分支執行 `schedule`，檢查的也是那裡的 lockfile 與例外清單，所以例外也要進預設分支。負責人：維護者 |
+| 第一次重掃 | 手動清單，合併之後 | 全部 | 在 Actions 手動執行 `dependency-policy-rescan`，確認每個 job 都成功；查到漏洞時會開 issue。負責人：維護者 |
+| repo 60 天沒有活動時的處理 | 手動清單，合併之後 | 公開 repo | GitHub 會停用排程，要手動重新啟用。負責人：維護者 |
 | pre-push hook | 複製 | 選用，問維護者 | 內容由生態系參考檔提供。已有 pre-push 時保留原本的內容，加在它**成功結束之前**：結尾若是 `exit 0` 或 `exec`，加在那一行前面，否則永遠不會執行。專案用別的 hook 工具或自己的 `core.hooksPath` 時，照那個方式加，不安裝新工具，並記為偏離 |
 | 導入 ADR | 複製 | 全部 | `templates/common/adoption-adr.md`，步驟 6 寫入 |
 | `.claude/` 的 skill 不進 git | 修改 | `.agents/skills/dependency-policy` 與 `.claude/skills/dependency-policy` 都存在 | `.gitignore` 加上 `.claude/` 那份，規則見下方「`.claude/` 的 skill 不進 git」 |
@@ -47,8 +51,19 @@
 5. **Actions 分鐘數**：跑 workflow 的 repo 是私人 repo 時，估算每月用量，寫進計畫，步驟 6 再寫進導入 ADR 的「Actions 分鐘數」，日後用來和實際用量比對。公開 repo 用標準的 GitHub-hosted runner 不計費，不用估算。有多個 remote 時逐個判斷，依擁有者分開估算，見 [multi-remote.md](multi-remote.md)。
    - **PR workflow 每次**：第 2 項在乾淨的 checkout 裡安裝依賴與跑驗證指令的時間，加上 gate 的時間（[估法](#gate-的耗時)）。計費以 job 為單位，不滿一分鐘算一分鐘，所以無條件進位到整分鐘。只算 gate 會低估好幾倍。安裝與驗證指令量的是本機的時間，CI 上可能不同，所以標為假設。
    - **PR workflow 每月次數**：升級 PR 每週約 1–3 個，加上人工 PR。Renovate rebase 或有人 push 到 PR 分支時會再跑一次；被 `cancel-in-progress` 取消的那次，已經跑掉的分鐘數照算。
-   - 其他經 Actions 的 workflow（重掃、部署 gate、preview 部署）的每次分鐘數寫在各自的參考檔，逐項加進去。
+   - **lockfile 重掃**：每份 lockfile 每次約 1 分鐘（只查漏洞，不安裝），每月 4–5 次。
+   - 其他經 Actions 的 workflow（映像重掃、部署 gate、preview 部署）的每次分鐘數寫在各自的參考檔，逐項加進去。
    - 每項寫出每次的分鐘數、每月次數與每月合計，標明哪些數字是假設，再和擁有者方案的每月額度比較；查不到方案時問維護者。
+
+## 每週重掃
+
+所有專案都有 lockfile 重掃：每週在預設分支上檢查每一份 lockfile，gate 現在會擋下的漏洞寫進 issue，每份 lockfile 一張。它只用來通知，不計期限；Dependabot alert 可能很晚才出現，要升上層套件的 major 才能修時也不會有 Renovate 的修補 PR，沒有它的話，維護者只會從失敗的 check 發現漏洞。容器專案另外有映像重掃，見 [cloud-run-rescan.md](cloud-run-rescan.md)。
+
+1. `# __RESCAN_JOBS__` 整行換成每個有範本的生態系的 `templates/<生態系>/rescan-jobs.yml`，對齊縮排。每個生態系一個 job，每份 lockfile 在它的 `matrix` 各一筆。
+2. `# __IMAGE_RESCAN_JOB__`：容器專案換成 `templates/common/rescan-image-job.yml`，其他專案刪除這一行。
+3. 沒有範本的生態系沒有 lockfile 重掃的 job，專案 ADR 的「重掃步驟」那一列決定怎麼做（[no-template.md](no-template.md)）。
+4. 已經有這份 workflow 時（容器專案先前只有映像重掃），在原檔加上缺少的 job，既有的 job 保留原本的名稱。
+5. 公開 repo 的 issue 任何人都看得到，內容是還沒修補的漏洞。lockfile 本來就公開，但 issue 把它們整理成清單，在計畫裡告訴維護者，由他決定要不要導入。
 
 ## gate 的耗時
 
@@ -90,7 +105,8 @@ gate 讓每次 PR workflow 與部署變長，時間主要看 lockfile 的套件�
 | `__SHA__`、`__TAG__` | 依同一行的 `uses:` 各自查詢，見下方 |
 | `__GATE_IMAGE__` | gate 映像，見下方 |
 | `__DEV_BRANCH__` | 開發分支 |
-| `__PR_STEPS__`、`__DEPLOY_STEPS__` | 整行換成生態系的步驟範本 |
+| `__PR_STEPS__`、`__DEPLOY_STEPS__`、`__RESCAN_JOBS__` | 整行換成生態系的步驟範本 |
+| `__IMAGE_RESCAN_JOB__` | 見上方「每週重掃」 |
 
 生態系與管道專用的代入值寫在各自的參考檔。
 

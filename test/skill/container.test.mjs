@@ -9,7 +9,7 @@ import { createProject, installStubs, readCalls, runGate } from '../helpers/gate
 import { distrolessImage, serveNodeData } from '../helpers/node-runtime.mjs';
 import { auditCi, npm, npmProject } from '../helpers/npm-tools.mjs';
 import { utcDay } from '../helpers/records.mjs';
-import { composeSteps, placeholders, readSkillFile, render, skillFiles, stepsFor } from '../helpers/skill.mjs';
+import { composeRescan, composeSteps, placeholders, readSkillFile, render, skillFiles, stepsFor } from '../helpers/skill.mjs';
 import { scanned, trivy, vulnerability } from '../helpers/trivy-tool.mjs';
 
 describe('Cloud Build 範本', () => {
@@ -74,7 +74,7 @@ test('每個範本的 runtime 都可以代入空字串', () => {
   assert.deepEqual(values, [
     ['templates/common/cloud-build.yml', '--runtime='],
     ['templates/common/deploy-cloud-run.yml', ''],
-    ['templates/common/rescan.yml', ''],
+    ['templates/common/rescan-image-job.yml', ''],
   ]);
 });
 
@@ -102,18 +102,14 @@ describe('.trivyignore.yaml 範本', () => {
   });
 });
 
-describe('每週重掃範本', () => {
-  const { on, jobs, concurrency, permissions } = parse(render(readSkillFile('templates/common/rescan.yml')));
-  const [job] = Object.values(jobs);
+describe('映像重掃的 job', () => {
+  const { jobs } = parse(render(composeRescan('templates/npm/rescan-jobs.yml', { image: true })));
+  const job = jobs.image;
   const step = (action) => job.steps.findIndex(({ uses }) => uses?.startsWith(action));
   const query = job.steps.findIndex(({ id }) => id === 'image');
 
-  test('定期執行，也能手動執行；權限剛好夠用，而且不會同時執行兩次', () => {
-    assert.deepEqual(Object.keys(on).sort(), ['schedule', 'workflow_dispatch']);
-    assert.deepEqual(permissions ?? {}, {});
+  test('權限剛好夠用：多了用 WIF 登入 GCP', () => {
     assert.deepEqual(job.permissions, { contents: 'read', issues: 'write', 'id-token': 'write' });
-    assert.equal(concurrency['cancel-in-progress'], false);
-    assert.doesNotMatch(concurrency.group, /github\.(ref|run_id|event)/);
   });
 
   test('其中一個服務失敗，其他服務照常重掃', () => {

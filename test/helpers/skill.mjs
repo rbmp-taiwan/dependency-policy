@@ -28,22 +28,29 @@ const samples = {
 /** 每個佔位符換成範例值。 */
 export const render = (text) => placeholders(text).reduce((result, name) => result.replaceAll(name, samples[name] ?? 'example'), text);
 
-const stepsMarker = /^( *)# __(PR|DEPLOY|CLOUD_BUILD)_STEPS__.*$/m;
+const stepsMarker = /^( *)# __(PR_STEPS|DEPLOY_STEPS|CLOUD_BUILD_STEPS|RESCAN_JOBS)__.*$/m;
+const imageJobMarker = /^( *)# __IMAGE_RESCAN_JOB__.*$/m;
 
 /** 這個外殼可以接的步驟範本，每個生態系一份；沒有標記時回傳 null。 */
 export function stepsFor(shell) {
   const [, , kind] = stepsMarker.exec(readSkillFile(shell)) ?? [];
   if (kind === undefined) return null;
-  const file = `${kind.toLowerCase().replace('_', '-')}-steps.yml`;
+  const file = `${kind.toLowerCase().replaceAll('_', '-')}.yml`;
   return skillFiles.filter((path) => path.startsWith('templates/') && !path.startsWith('templates/common/') && path.endsWith(`/${file}`));
 }
 
-/** 把步驟接在外殼的標記上：取代那一行，並對齊縮排。還沒有代入值。 */
-export function composeSteps(shell, steps) {
-  const [, indent] = stepsMarker.exec(readSkillFile(shell));
-  const lines = readSkillFile(steps).trimEnd().split('\n').map((line) => (line === '' ? '' : indent + line));
-  return readSkillFile(shell).replace(stepsMarker, () => lines.join('\n'));
+/** 把 file 接在 text 的 marker 那一行：取代那一行，並對齊縮排。file 是 null 時只刪除那一行。 */
+function insertAt(text, marker, file) {
+  const [, indent] = marker.exec(text);
+  const lines = file === null ? [] : readSkillFile(file).trimEnd().split('\n').map((line) => (line === '' ? '' : indent + line));
+  return text.replace(file === null ? new RegExp(`${marker.source}\\n?`, 'm') : marker, () => lines.join('\n'));
 }
+
+/** 把步驟接在外殼的標記上。還沒有代入值。 */
+export const composeSteps = (shell, steps) => insertAt(readSkillFile(shell), stepsMarker, steps);
+
+/** 每週重掃的 workflow：生態系的 lockfile 重掃 job，容器專案再加上映像重掃的 job。還沒有代入值。 */
+export const composeRescan = (steps, { image }) => insertAt(composeSteps('templates/common/rescan.yml', steps), imageJobMarker, image ? 'templates/common/rescan-image-job.yml' : null);
 
 /**
  * 把 workflow 外殼和每個生態系的步驟組合成完整的 workflow，回傳 [{ name, text }]。
@@ -55,6 +62,9 @@ export function composedWorkflows() {
     .flatMap((path) => {
       const steps = stepsFor(path);
       if (steps === null) return [{ name: path, text: render(readSkillFile(path)) }];
+      if (imageJobMarker.test(readSkillFile(path))) {
+        return steps.flatMap((file) => [false, true].map((image) => ({ name: `${path} + ${file}${image ? ' + 映像重掃' : ''}`, text: render(composeRescan(file, { image })) })));
+      }
       return steps.map((file) => ({ name: `${path} + ${file}`, text: render(composeSteps(path, file)) }));
     });
 }

@@ -1,13 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import semver from 'semver';
 import { bypassOptions, loadBypasses } from '../lib/bypass.mjs';
 import { readSource, retryUnavailable } from '../lib/data-source.mjs';
 import { loadExceptions } from '../lib/exceptions.mjs';
 import { GateFailure } from '../lib/gate-failure.mjs';
+import { isObject } from '../lib/is-object.mjs';
+import { rescanTracker, takeToken } from '../lib/issue-tracker.mjs';
+import { isLockfilePath, syncLockfileIssue } from '../lib/lockfile-rescan-issue.mjs';
 import { fromRegistry, notInstalled, readLockfile, rejectForeignContent, rejectUndeclaredSources } from '../lib/npm-lockfile.mjs';
-import { fetchFlags, probeAdvisories, publishedReader, readSignatures } from '../lib/npm-sources.mjs';
+import { describeAdvisories, fetchFlags, probeAdvisories, publishedReader, readSignatures } from '../lib/npm-sources.mjs';
 import { readVersion, runTool } from '../lib/run-tool.mjs';
 import { sources } from '../lib/sources.mjs';
 import { auditCiList } from '../lists/audit-ci.mjs';
@@ -91,8 +94,11 @@ async function checkContent(lockfile, bypasses, { cwd }) {
   rejectUndeclaredSources(cwd, lockfile);
 }
 
-/** 由 audit-ci 判斷有沒有超過門檻的漏洞。這時 gate 已經讀到 advisory，所以任何失敗都不能繞過。 */
-async function checkVulnerabilities(exceptions, { cwd }) {
+/**
+ * 由 audit-ci 判斷有沒有超過門檻的漏洞，回傳它的結果 { code, stdout, stderr }；code 不是 0 就是擋下。
+ * 這時 gate 已經讀到 advisory，所以 audit-ci 沒有完成檢查時一律失敗，不能繞過。
+ */
+async function runAuditCi(exceptions, { cwd }) {
   const args = [
     '--high',
     '--package-manager', 'npm',
@@ -108,20 +114,69 @@ async function checkVulnerabilities(exceptions, { cwd }) {
     return finished ? result : { unavailable: 'audit-ci 沒有完成檢查，原因見上方它的輸出' };
   });
   if (audit.unavailable !== undefined) throw new GateFailure(`漏洞檢查無法完成（audit-ci），不能繞過：${audit.unavailable}`);
+  return audit;
+}
+
+async function checkVulnerabilities(exceptions, { cwd }) {
+  const audit = await runAuditCi(exceptions, { cwd });
   if (audit.code !== 0) throw new GateFailure('漏洞檢查未通過（audit-ci）。上方列出的 GHSA 與套件是 high／critical 漏洞。');
+}
+
+/** audit-ci 擋下的 GHSA ID，取自它擋下時印出的「Vulnerable advisories are:」之後的網址。 */
+function blockedIds({ code, stderr }) {
+  if (code === 0) return [];
+  const [, section = ''] = stderr.split('Vulnerable advisories are:');
+  const ids = [...section.matchAll(/https:\/\/github\.com\/advisories\/(GHSA(?:-[0-9a-z]{4}){3})/g)].map(([, id]) => id);
+  if (ids.length === 0) throw new GateFailure('audit-ci 擋下了，但看不出是哪些漏洞，issue 沒有更新。原因見上方它的輸出');
+  return [...new Set(ids)];
+}
+
+/** lockfile 的 packages，用來查目前安裝的版本。重掃不驗證 lockfile 的內容，那是部署 gate 的事。 */
+function readPackages(lockfilePath) {
+  try {
+    const { packages } = JSON.parse(readFileSync(lockfilePath, 'utf8'));
+    return isObject(packages) ? packages : {};
+  } catch (error) {
+    throw new GateFailure(`無法讀取 ${lockfilePath}：${error.message}`);
+  }
+}
+
+/**
+ * lockfile 重掃（docs/adr/0002-dependency-policy-npm.md §1 的重掃步驟）：只驗證 audit-ci.jsonc 並跑 audit-ci，
+ * 把 gate 會擋下的漏洞寫進 issue。不安裝、不驗簽章、不和 registry 比對。查到漏洞不算失敗，讀不到資料才失敗。
+ */
+async function rescanLockfile(cwd, lockfilePath, token) {
+  const lockfile = relative(process.cwd(), lockfilePath).split(sep).join('/');
+  if (!isLockfilePath(lockfile)) throw new GateFailure(`lockfile 的路徑是「${lockfile}」，要在執行 gate 的目錄之下，只能用英數字與 . _ @ + / -，最長 200 個字元`);
+  const { runUrl, tracker } = rescanTracker(token);
+  // 過期的例外視為無效。重掃不擋部署，讀不到資料就該失敗，所以不理會繞過紀錄
+  const exceptions = loadExceptions(join(cwd, 'audit-ci.jsonc'), auditCiList, { ignoreExpired: true });
+  const packages = readPackages(lockfilePath);
+
+  await checkToolVersions(cwd);
+  await rejectWorkspaceFilter(cwd);
+  const { report } = await readSource(sources.npmAdvisories, [], () => probeAdvisories(npmFlags, { cwd }));
+  const findings = describeAdvisories(blockedIds(await runAuditCi(exceptions, { cwd })), report, packages);
+  for (const finding of findings) console.log(`[gate] gate 會擋下 ${finding.id}（${finding.severity}）：${finding.package} ${finding.installedVersion}，經由 ${finding.via}`);
+  return syncLockfileIssue({ lockfile, runUrl, findings, tracker });
 }
 
 export const npmEntry = {
   options: {
     'lockfile-dir': { type: 'string', default: '.' },
+    // true 時改成 lockfile 重掃：維護這份 lockfile 的追蹤 issue，不理會 bypass-file
+    rescan: { type: 'string', default: 'false' },
     ...bypassOptions,
   },
+  choices: { rescan: ['true', 'false'] },
 
-  async run({ 'lockfile-dir': lockfileDir, 'bypass-file': bypassFile }) {
+  async run({ 'lockfile-dir': lockfileDir, 'bypass-file': bypassFile, rescan }) {
+    const token = takeToken();
     const cwd = resolve(lockfileDir);
     // 沒有 lockfile 時 npm 可能往上層找到別的專案，所以先確認
     const lockfilePath = join(cwd, 'package-lock.json');
     if (!existsSync(lockfilePath)) throw new GateFailure(`找不到 lockfile：${lockfilePath}`);
+    if (rescan === 'true') return rescanLockfile(cwd, lockfilePath, token);
 
     const exceptions = loadExceptions(join(cwd, 'audit-ci.jsonc'), auditCiList);
     const bypasses = loadBypasses(bypassFile);

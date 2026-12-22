@@ -1,0 +1,22 @@
+# lockfile 重掃：只驗證 audit-ci.jsonc 並查漏洞，不安裝依賴。gate 用 runner 預裝的 Node
+npm-lockfile:
+  runs-on: ubuntu-latest
+  timeout-minutes: 10
+  permissions:
+    contents: read
+    issues: write
+  strategy:
+    fail-fast: false
+    matrix:
+      # 每份 package-lock.json 一筆，填它所在的目錄。路徑組成 issue 的標題，改掉會另外開一張
+      lockfile-dir:
+        - __LOCKFILE_DIR__
+  steps:
+    # schedule 在預設分支執行，所以檢查的是預設分支上的 lockfile 與 audit-ci.jsonc
+    - uses: actions/checkout@__SHA__ # __TAG__
+      with:
+        persist-credentials: false
+    - uses: rbmp-taiwan/dependency-policy/npm@__SHA__ # __TAG__
+      with:
+        lockfile-dir: ${{ matrix.lockfile-dir }}
+        rescan: true

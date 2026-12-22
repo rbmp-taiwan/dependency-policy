@@ -40,7 +40,7 @@
 | 盤點部署 token | 手動清單，合併之後 | 見下方。負責人：Vercel 專案的管理者 |
 | 用 Deployment Policy 只允許 CLI | 手動清單，合併之後，選用 | Pro 以上才有。Production 只允許 Vercel CLI，Git、Deploy Hook 等來源就算又被打開也不能部署。持有 token 的人仍然可以用 CLI 部署。負責人：Vercel 專案的管理者 |
 
-Vercel 上沒有自己的映像，不需要每週重掃。
+Vercel 上沒有自己的映像，不需要映像重掃；lockfile 重掃照共通元件。
 
 **代入值**：
 

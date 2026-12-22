@@ -44,7 +44,7 @@
 | `container` 入口放在哪裡 | 一、在 Actions build，跑 `container` action，通過才 push 到 registry，主機只 pull 那個 digest。檢查的就是上線的，主機也不用 build，建議優先考慮；代價是需要 registry 與主機的拉取權限。步驟的順序照 `templates/common/deploy-cloud-run.yml`，見下方「在 Actions build」。二、仍在主機上 build，在 build 與啟動之間用 gate 映像跑 `container`（指令同[本機跑 container 入口](../dockerfile.md#本機跑-container-入口)），失敗就不重啟；代價是主機要能連到外部的漏洞資料，並給 gate 使用 Docker socket。三、不檢查映像，記為偏離 |
 | Dockerfile 的改動 | [dockerfile.md](../dockerfile.md) 的「元件」與「換 runner 基底」逐列討論。builder 的設定檔是必要的，少了它安裝會失敗或略過設定；`.dockerignore`、釘 digest 與容器在哪裡執行無關，建議照做。runner 要不要換基底由維護者決定：沒有放 `container` 入口時，換基底仍能減少漏洞，但要保留 compose 用到的 `healthcheck` 與 `command` |
 | 例外清單 | 有 `container` 入口才需要 `.trivyignore.yaml` |
-| 上線之後的定期檢查 | 現成的重掃 workflow 只會查 Cloud Run。`container` action 的 `rescan-service` 不限平台，只要 workflow 拉得到正在執行的那個映像（例如每次部署成功後，把一個固定的標籤指到上線的映像；在主機上手動換版本時標籤不會跟著變），就可以改寫取得映像的步驟；其他規則見 [cloud-run-rescan.md](../cloud-run-rescan.md)。做不到就記為偏離，並提醒維護者定期重新部署，部署時的 gate 才看得到新的漏洞 |
+| 上線之後的定期檢查 | 現成的映像重掃只會查 Cloud Run。`container` action 的 `rescan-service` 不限平台，只要 workflow 拉得到正在執行的那個映像（例如每次部署成功後，把一個固定的標籤指到上線的映像；在主機上手動換版本時標籤不會跟著變），就可以改寫取得映像的步驟；其他規則見 [cloud-run-rescan.md](../cloud-run-rescan.md)。做不到就記為偏離，並提醒維護者定期重新部署，部署時的 gate 才看得到新的漏洞 |
 
 gate 的 `runtime` 見生態系參考檔。步驟 5 依結論執行：放了 `container` 入口就照 [dockerfile.md](../dockerfile.md#本機跑-container-入口)；改過 Dockerfile 也要 build 並啟動一次。
 

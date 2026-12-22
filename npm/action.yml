@@ -1,7 +1,7 @@
 name: 依賴政策：npm
-description: 部署前檢查一份 package-lock.json 的簽章與漏洞，有 high／critical 就失敗。要先 checkout 專案；Node 使用 runner 現有的，需要 22.9 以上，npm 由 action 自帶。會在 lockfile-dir 重新安裝 node_modules 且不執行安裝腳本，所以要放在專案自己的 npm ci 之前。
+description: 部署前檢查一份 package-lock.json 的簽章與漏洞，有 high／critical 就失敗；lockfile 重掃改用 issue 通知，不因漏洞失敗。要先 checkout 專案；Node 使用 runner 現有的，需要 22.9 以上，npm 由 action 自帶。會在 lockfile-dir 重新安裝 node_modules 且不執行安裝腳本，所以要放在專案自己的 npm ci 之前；重掃不安裝。
 
-# inputs 和 gate 的 npm 子命令參數一一對應（scripts/entries/npm.mjs），預設值也要相同
+# inputs 和 gate 的 npm 子命令參數一一對應（scripts/entries/npm.mjs），預設值也要相同。github-token 例外，它不能出現在參數裡
 inputs:
   lockfile-dir:
     description: package-lock.json 所在的目錄，相對於工作目錄
@@ -9,6 +9,18 @@ inputs:
   bypass-file:
     description: 資料源中斷時的繞過紀錄，相對於工作目錄；檔案不存在就是沒有繞過，空字串表示不理會繞過紀錄
     default: gate-bypass.yaml
+  rescan:
+    description: >-
+      只給每週重掃用：true 時改成 lockfile 重掃，只驗證 audit-ci.jsonc 並跑 audit-ci，把 gate 會擋下的漏洞寫進這份 lockfile 的追蹤 issue。
+      不安裝、不驗簽章、不和 registry 比對；查到漏洞不算失敗，讀不到資料才失敗。
+      issue 開在執行 workflow 的 repo，以 lockfile 相對於工作目錄的路徑辨認，所以公開 repo 的 issue 任何人都看得到。
+      啟用時不理會 bypass-file，過期的例外視為無效。false 就是一般的部署 gate
+    default: 'false'
+  github-token:
+    description: >-
+      lockfile 重掃用來讀寫 issue，job 要有 permissions: issues: write；rescan 不是 true 時不使用。
+      只認得同一個身分開立的 issue，所以換成其他身分的 token 會另外開一張
+    default: ${{ github.token }}
 
 runs:
   using: composite
@@ -18,4 +30,6 @@ runs:
       env:
         LOCKFILE_DIR: ${{ inputs.lockfile-dir }}
         BYPASS_FILE: ${{ inputs.bypass-file }}
-      run: bash "$GITHUB_ACTION_PATH/../scripts/action.sh" npm "--lockfile-dir=$LOCKFILE_DIR" "--bypass-file=$BYPASS_FILE"
+        RESCAN: ${{ inputs.rescan }}
+        GATE_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/../scripts/action.sh" npm "--lockfile-dir=$LOCKFILE_DIR" "--bypass-file=$BYPASS_FILE" "--rescan=$RESCAN"

@@ -51,3 +51,18 @@ export function issueTracker({ repository, token }) {
     comment: (number, body) => write(`在 issue #${number} 留言`, 'POST', `/${number}/comments`, { body }, '--silent'),
   };
 }
+
+/** 取出寫入 issue 的 token，並從環境變數移除，其他工具才不會拿到。每個入口一開始就要呼叫。 */
+export function takeToken() {
+  const { GATE_GITHUB_TOKEN: token } = process.env;
+  delete process.env.GATE_GITHUB_TOKEN;
+  return token;
+}
+
+/** 檢查每週重掃需要的 GitHub Actions 環境，回傳 { runUrl, tracker }；不符時擋下。 */
+export function rescanTracker(token) {
+  const { GITHUB_REPOSITORY: repository, GITHUB_SERVER_URL: server, GITHUB_RUN_ID: run } = process.env;
+  if (!token) throw new GateFailure('每週重掃需要能寫入 issue 的 token，由環境變數 GATE_GITHUB_TOKEN 傳入');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) throw new GateFailure('每週重掃要在 GitHub Actions 執行，環境變數 GITHUB_REPOSITORY 是 issue 所在的 <owner>/<repo>');
+  return { runUrl: server && run ? `${server}/${repository}/actions/runs/${run}` : undefined, tracker: issueTracker({ repository, token }) };
+}

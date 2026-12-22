@@ -42,7 +42,7 @@
     - 嚴重度事後調高。
     - 資料庫晚收錄。
     - 新加入的依賴本來就帶著舊漏洞。
-- **已上線的版本**：時限從每週重掃**第一次發現**那天起算，時限和上面相同。逾期時在追蹤 issue 留 comment 提醒，每筆一次，不另外強制（第 9 節）。重掃每週一次，所以發現最多晚一週；時限從發現那天起算，不會因此被吃掉。
+- **已上線的映像**：時限從映像重掃**第一次發現**那天起算，時限和上面相同。逾期時在追蹤 issue 留 comment 提醒，每筆一次，不另外強制（第 9 節）。重掃每週一次，所以發現最多晚一週；時限從發現那天起算，不會因此被吃掉。
 
 ### 3. 例外清單
 
@@ -93,13 +93,15 @@
 | **部署管道** | **必要** | 每個生態系的入口；容器專案另外跑 `container` 入口 |
 | PR | 有 Renovate 的開發 remote 必要（第 6 節） | 生態系入口，加上維護者確認的型別檢查、測試、build |
 | pre-push | 選用，由維護者決定 | 生態系 ADR 指定的輕量檢查 |
-| 排程 | 容器專案必要 | 每週重掃，跑 `container` 入口（第 9 節） |
+| 排程 | **必要** | 每週重掃（第 9 節）：每份 lockfile 的 lockfile 重掃，跑生態系入口的重掃步驟；容器專案另外有映像重掃，跑 `container` 入口 |
 
 **入口**：中央 repo 為每個入口提供兩種形式，給 Actions 用的 composite action 和給 Cloud Build 用的 gate 映像（第 10 節）。
 
 - **生態系入口**：每個生態系一個，以名稱命名（例如 `npm`）。對一份 lockfile 依序執行：
   1. 驗證該生態系的例外清單與 `gate-bypass.yaml`
   2. 生態系 ADR 定義的步驟
+
+  lockfile 重掃用同一個入口的重掃模式，只跑生態系 ADR 定義的重掃步驟（第 9 節）。
 - **`container` 入口**：對一個已經 build 好、還沒 push 的映像依序執行：
   1. 驗證 `.trivyignore.yaml` 與 `gate-bypass.yaml`
   2. Trivy（釘版本與 digest）：
@@ -171,13 +173,14 @@
 ### 6. 升級
 
 - **升級 PR 用 Renovate**（免費的 Mend Community Cloud）。專案的 `renovate.json` 引用中央 preset。
-- **Dependabot 只開 alerts**，作為依賴新 CVE 的訊號，由 Renovate 讀取後開修補 PR。security updates 和 version updates 都不開。
+- **Dependabot 只開 alerts**，作為 Renovate 開修補 PR 的訊號，不是通知來源。security updates 和 version updates 都不開。
   - 組織用 org 層級的 security configuration，一次為所有 repo 開啟。
   - 個人帳號下的 repo 要逐一開啟。
   - 這條路不保證有修補 PR（實測）：
     - Dependabot alert 可能比 gate 的掃描器晚出現。實測時 advisory 經 GitHub 審核後約 6 小時，gate 已經擋下，alert 還沒有出現。
     - Renovate 的修補 PR 只能在既有的版本範圍內更新間接依賴。要升上層套件的 major 才能修時，不會有修補 PR。
-    - 這兩種情況下，維護者只會從 PR workflow 或部署 gate 失敗得知漏洞，要自己升級或照第 3 節加例外。
+    - 這兩種情況下，Dependabot 與 Renovate 都不會通知維護者，只有 PR workflow 或部署 gate 會失敗。
+  - 通知由 lockfile 重掃負責（第 9 節）。修補要升上層套件的 major 時由維護者人工處理，因為常要改程式或測試（實測 jsdom 31 要修測試斷言）；等不及時照第 3 節加例外。
 - **preset 的規則**：
   - `config:best-practices`，包含 Dockerfile 基底映像與建置設定（例如 `cloudbuild.yaml`）裡映像的 digest 釘選。
     - 例外：npm 不採用它對 devDependencies 的範圍釘選（`pin`）。Renovate 不對 `pin` 套用冷卻期（Renovate 45 實測），釘到的版本如果未滿冷卻期，npm 會拒絕安裝，整個非 major 的 PR 都開不出來（0002 §4）。
@@ -230,40 +233,65 @@
   - 套用 `.trivyignore.yaml` 裡 `pkg:generic/<runtime>` 的例外。
   - 只靠 Renovate 的 digest PR 不夠：digest PR 不會標示是安全更新，沒合併就什麼都擋不住。gate 擋下時，修法通常就是合併 Renovate 的 digest PR。
 
-### 9. 已上線映像的每週重掃（只限容器專案）
+### 9. 每週重掃
 
-- **排程**：每週一次，用 GitHub Actions 的 `schedule`，放在維護者平常看的 repo。原本用 Cloud Build 部署的專案也一樣放在 Actions。
+部署 gate 只看得到部署或 PR 當下的漏洞。每週重掃依排程重新檢查已經在 repo 裡或已經上線的內容，結果寫進持續更新的追蹤 issue。分成兩種：
+
+| | 映像重掃 | lockfile 重掃 |
+|---|---|---|
+| 適用 | 容器專案 | 所有專案 |
+| 檢查 | 每個 Cloud Run 服務正在接流量的映像 | 預設分支上的每一份 lockfile |
+| issue | 每個服務一張 | 每份 lockfile 一張 |
+| 期限 | 從第一次發現起算（第 2 節），逾期時提醒 | 不計期限，只用來通知 |
+
+**兩種共通的規則**：
+
+- **排程**：每週一次，用 GitHub Actions 的 `schedule`，兩種放在同一個 workflow、同一個 schedule，放在維護者平常看的 repo。原本用 Cloud Build 部署的專案也一樣放在 Actions。
+  - schedule 永遠在 repo 的預設分支上執行，所以讀的是預設分支上的例外清單與 lockfile。
+- **通知**：只用 GitHub 原生通知。
+  - 有新的發現時留 comment，因為只改內文不會送出通知。
+  - 已經沒有發現時，自動關閉 issue；之後又出現新的發現，就重新開啟。還有發現時，被人手動關閉的 issue 也會重新開啟。
+  - 過期的例外視為無效，對應的漏洞照常列入 issue，工作不因此失敗。其他格式錯誤（第 3 節列出的其他情況）仍讓工作失敗。部署 gate 與 PR 不變，遇到過期的例外就失敗。
+  - 查到漏洞時工作仍然成功，由 issue 通知。失敗只代表這次重掃沒有完成。
+- **狀態只存在 issue 裡**，不另設儲存空間：
+  - 存在內文最後的隱藏註解，帶有檢查碼。表格只供閱讀，被改過會在下次重掃時恢復。
+  - issue 用標題或隱藏註解裡的名稱辨認（映像重掃是服務名稱，lockfile 重掃是 lockfile 的路徑），已關閉的也會找。不用 label，所以可以自由加減 label。兩種重掃的標題與隱藏註解不同，不會互相誤認。
+  - 標題與隱藏註解只剩一個時，仍然找得到：標題會恢復；隱藏註解被刪掉或改壞時工作失敗，issue 不變動，由人從 issue 的編輯紀錄還原。要放棄紀錄時，刪除那張 issue。兩個都完全清掉就認不出來，會另外開一張。
+  - 只採用同一個 token 身分開立的 issue，否則任何能開 issue 的人都能假造紀錄。
+  - 同一張 issue 的重掃不能同時執行，否則可能重複開立；重掃 workflow 要設 `concurrency`。
+- **取資料失敗**（GitHub、advisory、Trivy DB、registry）時，工作直接失敗，issue 不變動，由 Actions 原生的失敗通知提醒。重掃不理會 `gate-bypass.yaml`：它不擋任何部署，失敗本身就是要提醒的事。
+
+#### 映像重掃（只限容器專案）
+
 - **掃描內容**：
   - 掃專案每個 Cloud Run 服務（dev 也算）目前接流量的那個 revision 的映像 digest。
   - 跑的是 `container` 入口，檢查內容和例外清單都和部署 gate 相同。
-  - schedule 永遠在 repo 的預設分支上執行，所以讀的是預設分支上的例外清單。
-- **通知**：每個服務各開一張持續更新的 issue，只用 GitHub 原生通知。
-  - 內文保持最新的完整清單：CVE、套件、修補版本、第一次發現的日期、期限。超過 GitHub 的長度上限時，只列出期限最近的，其餘見工作的 log。
-  - 有新的發現時留 comment，因為只改內文不會送出通知。同一個漏洞影響多個套件時，每個套件各算一筆。
-  - 已經沒有發現時，自動關閉 issue；之後又出現新的發現，就重新開啟。還有發現時，被人手動關閉的 issue 也會重新開啟。
-  - 過期的例外視為無效，對應的漏洞照常列入 issue，工作不因此失敗。其他格式錯誤（第 3 節列出的其他情況）仍讓工作失敗。部署 gate 與 PR 不變，遇到過期的例外就失敗。
-  - 期限當天 00:00（UTC）起算逾期，和例外的到期日相同。逾期時留 comment 提醒，**每筆只提醒一次**，之後只在內文標示；每週重複會讓人忽略通知。嚴重度改變使期限跟著改變時，依新的期限再提醒一次。
-  - 查到漏洞時工作仍然成功，由 issue 通知。失敗只代表這次重掃沒有完成。
-- **第一次發現日**：
+- **內文**保持最新的完整清單：CVE、套件、修補版本、第一次發現的日期、期限。超過 GitHub 的長度上限時，只列出期限最近的，其餘見工作的 log。同一個漏洞影響多個套件時，每個套件各算一筆。
+- **逾期**：期限當天 00:00（UTC）起算逾期，和例外的到期日相同。逾期時留 comment 提醒，**每筆只提醒一次**，之後只在內文標示；每週重複會讓人忽略通知。嚴重度改變使期限跟著改變時，依新的期限再提醒一次。
+- **第一次發現日**存在隱藏註解裡：
   - 漏洞還在就不變，有例外的期間也一樣，所以例外到期後不會重新起算。從來沒有開過 issue 時沒有地方保存，從例外失效後第一次列入的那天起算。
   - 重掃完成並確認漏洞已經消失，就算修補完成；之後再出現是新的發現，從再出現那天起算。
+  - 刪除 issue 就是放棄紀錄，從下次重掃重新起算。
 - **漏掉檢查範圍**：issue 記錄這個服務檢查過的範圍（OS 套件、runtime）。重掃 workflow 漏填 `runtime` 時，沒檢查不等於已經修補，所以：
   - 先前的 runtime 發現照原樣保留，包括第一次發現日；期限照算，逾期照樣提醒。
   - 開著的 issue 不關閉，就算檢查過的範圍都沒有發現。
   - 內文與 log 標明這次沒有檢查哪個範圍，工作不因此失敗。
   - 確定不再檢查 runtime 時，刪除那張 issue，從下次重掃重新起算。
-- **狀態只存在 issue 裡**，不另設儲存空間：
-  - 第一次發現日存在內文最後的隱藏註解，帶有檢查碼。表格只供閱讀，被改過會在下次重掃時恢復。
-  - issue 用標題或隱藏註解裡的服務名稱辨認，已關閉的也會找。不用 label，所以可以自由加減 label。
-  - 標題與隱藏註解只剩一個時，仍然找得到：標題會恢復；隱藏註解被刪掉或改壞時工作失敗，issue 不變動，由人從 issue 的編輯紀錄還原。要放棄紀錄、重新起算時，刪除那張 issue。兩個都完全清掉就認不出來，會另外開一張。
-  - 只採用同一個 token 身分開立的 issue，否則任何能開 issue 的人都能假造紀錄。
-  - 同一個服務的重掃不能同時執行，否則可能重複開立；重掃 workflow 要設 `concurrency`。
-- **取資料失敗**（GitHub、Trivy DB、registry）時，工作直接失敗，issue 不變動，由 Actions 原生的失敗通知提醒。重掃不理會 `gate-bypass.yaml`：它不擋任何部署，失敗本身就是要提醒的事。
 - **GCP 權限**：
   - 用 GitHub Actions 的 WIF pool。每個專案一個專用的唯讀 SA，權限只有 `run.viewer` 和映像所在 AR repository 的 `artifactregistry.reader`。
   - 用 `principalSet://…/attribute.repository_id/<repo ID>` 綁到該 repo。
   - provider 的 `attributeCondition` 明列允許的 repo，也用數字 ID。不用名稱，因為 repo 或帳號刪除、改名後，別人可以註冊同樣的名稱來冒用。不用 `repository_owner`，因為有個人帳號下的 repo。
-- Vercel 與 VM 管道沒有映像，不需要重掃。依賴的新 CVE 由 Dependabot alerts 加 Renovate 負責。
+- Vercel 與 VM 管道沒有映像，不需要映像重掃。
+
+#### lockfile 重掃（所有專案）
+
+- **掃描內容**：預設分支上的每一份 lockfile。不另外 checkout 開發分支：開發分支與 Renovate 的分支由 PR workflow 檢查。
+- **只跑生態系 ADR 定義的重掃步驟**（第 12 節），不跑完整的生態系入口。安裝、簽章與來源的檢查只在 lockfile 改變時結果才會變，部署 gate 與 PR 已經做過；會隨時間改變的是 advisory 與例外的到期日。
+- **內文**列出 gate 現在會擋下的每一筆：advisory ID、套件、嚴重度、修補版本、修補方式（例如要升到哪個版本的上層套件）、經由哪個直接依賴帶進來。有效的例外不列入。
+- **comment**：開立與重新開啟 issue 時列出全部，包括被人關閉、發現卻沒有變的 issue；其他時候只列新的發現。
+- **不存第一次發現日、不計期限、沒有逾期提醒**：lockfile 的漏洞由 gate 當場擋下，期限從加入例外那天起算（第 2 節）。隱藏註解只存上次列出了哪些漏洞，用來判斷有沒有新的發現。
+- **job 的權限**只有 `contents: read` 與 `issues: write`，不需要 GCP。
+- 依賴的新 CVE 由 lockfile 重掃通知。Dependabot alert 不保證及時出現，要升上層套件的 major 才能修時也沒有 Renovate 的修補 PR（第 6 節）。
 
 ### 10. 中央 repo
 
@@ -325,6 +353,7 @@
 - critical 手動繞過冷卻期的指令（第 7 節）
 - pre-push 跑什麼（第 4 節）
 - PR workflow 沒有 script 時的預設驗證指令（第 6 節）
+- lockfile 重掃的重掃步驟：生態系入口的重掃模式跑哪些步驟、略過哪些（第 9 節）
 - 容器專案的 runner 基底映像與 runtime 檢查（第 8 節）
 
 **還沒有生態系 ADR 的生態系**：導入時偵測到，就把上列項目逐項拿出來和維護者討論，決定用什麼工具做到同樣的事，或明確放棄。討論結果寫成專案自己的 ADR，每個生態系一份。也可以選擇改用已有範本的套件管理器（例如 pnpm、yarn 專案改用 npm）。
@@ -341,7 +370,8 @@
 - 資料源中斷時部署會停下，直到恢復或有人 commit `gate-bypass.yaml`。
 - 有 Renovate 的 repo 都多一個 PR workflow，要消耗 Actions 分鐘數。
 - 升級 PR 綠燈後不會馬上自動合併，要等 Renovate 下一次執行（第 6 節）。
-- 新漏洞擋下所有 PR 與部署時，不一定有 alert 或修補 PR，維護者要從失敗的 check 發現（第 6 節）。
+- 新漏洞最多晚一週由 lockfile 重掃的 issue 通知（第 9 節）；在那之前，維護者可能先從失敗的 check 發現。只出現在開發分支、不在預設分支上的依賴不會通知，要從失敗的 check 發現。
+- 每個專案都多一個每週重掃的 workflow，要消耗 Actions 分鐘數。
 - 新的生態系要先在專案裡討論過，才會成為範本；在那之前，各專案的做法可能不一致。
 
 ## 考慮過但不採用
@@ -359,6 +389,8 @@
 | 沒有 PR CI 的 repo 放棄自動合併 | 升級 PR 會一直堆著 |
 | 只看「這次新增的漏洞」的 PR 差異比對 | 部署 gate 本來就會被既有漏洞擋住 |
 | 環境變數或 substitution 當繞過開關 | 不留紀錄 |
+| PR workflow 失敗時開 issue 或留 comment，通知新漏洞 | 這個 workflow 執行的是第三方升級碼，不能給它寫入權限；改由 lockfile 重掃通知 |
+| Renovate `osvVulnerabilityAlerts` | experimental，而且只涵蓋直接依賴 |
 
 ## 實作的驗收項目
 

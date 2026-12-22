@@ -30,7 +30,7 @@ runner 指最後一個 stage（或 build 時 `--target` 指定的 stage），也
 | `.dockerignore` | 修改或新增 | 放在 build 的 context。排除 `.git`、`**/.env*`、偵測到的其他機密檔與生態系參考檔列出的項目；沒有 `**/` 開頭的規則只比對 context 的根目錄；builder 要 `COPY` 的檔案被既有規則排除時，在那條規則之後加 `!<檔名>`。已 commit 的 `.env*` 等維護者確認是公開設定才加回來；是機密時先停下來和維護者討論 |
 | `.trivyignore.yaml` | 複製 | `templates/common/trivyignore.yaml`，放在 repo 根目錄，所有映像共用 |
 | `container` 入口 | 引用 | 位置由管道參考檔決定，`runtime` 的值見生態系參考檔；映像裡沒有支援的 runtime 時是空字串 |
-| 每週重掃 | 複製外殼、引用 action | 見 [cloud-run-rescan.md](cloud-run-rescan.md) |
+| 映像重掃 | 複製、引用 action | 見 [cloud-run-rescan.md](cloud-run-rescan.md) |
 
 Dockerfile 的改動要和部署 gate 在同一次合併上線：先上 gate 會被舊基底的漏洞擋住。掃描只放在管道裡，因為 Dockerfile 的 `RUN` 會沿用上次「通過」的快取。
 

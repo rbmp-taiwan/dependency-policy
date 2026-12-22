@@ -1,13 +1,10 @@
-// 每週重掃的追蹤 issue（docs/adr/0001-dependency-policy.md §9）：每個服務一張，第一次發現日也存在 issue 裡。
-import { gunzipSync, gzipSync } from 'node:zlib';
+// 映像重掃的追蹤 issue（docs/adr/0001-dependency-policy.md §9）：每個服務一張，第一次發現日也存在 issue 裡。
 import { maxDays } from './exceptions.mjs';
 import { GateFailure } from './gate-failure.mjs';
 import { dayMs, parseDay } from './timed-list.mjs';
-
-// GitHub 的上限是 65,536 個字元
-const maxBodyLength = 65_000;
-const maxCommentSectionLength = 20_000;
-const maxValueLength = 300;
+import {
+  cell, code, findTrackedIssue, fitLines, maxBodyLength, maxCommentSectionLength, pack, today, unpack, writeTrackedIssue,
+} from './tracked-issue.mjs';
 
 // 標題與標記都能認出是哪個服務。其中一個被改掉時，靠另一個找到
 const titleOf = (service) => `每週重掃：${service} 的映像漏洞`;
@@ -18,7 +15,6 @@ const markerPattern = /<!-- dependency-policy:rescan service=(\S+) state=(\S+) -
 /** 服務名稱會放進標題與 HTML 註解，所以限制可用的字元。 */
 export const isServiceName = (text) => /^[A-Za-z0-9][A-Za-z0-9._/:-]{0,99}$/.test(text);
 
-const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (day, days) => new Date(parseDay(day) + days * dayMs).toISOString().slice(0, 10);
 
 const keyOf = ({ scope, id, package: name }) => JSON.stringify([scope, id, name]);
@@ -30,7 +26,6 @@ const scopeTitles = { os: 'OS 套件', runtime: '語言 runtime' };
  * 存進 issue 的紀錄：scopes 是這個服務檢查過的範圍，entries 是每一筆發現 { scope, id, package, firstSeen, listed, reminded }。
  * listed：上次有沒有列在內文；reminded：已經提醒過逾期的期限，沒有就是空字串。
  * OS 套件以外的範圍可能這次沒有檢查，要從紀錄列出先前的發現，所以另外存 severity、installedVersion 與 fixedVersion。
- * 壓縮是為了在內文的長度上限內放得下幾千筆；gzip 有檢查碼，被改過一個字也會發現。
  */
 function packState({ scopes, entries }) {
   const findings = entries
@@ -38,11 +33,11 @@ function packState({ scopes, entries }) {
       scope, id, name, firstSeen, listed ? 1 : 0, reminded, ...(scope === 'os' ? [] : [severity, installedVersion, fixedVersion]),
     ])
     .sort((a, b) => (a.join() < b.join() ? -1 : 1));
-  return gzipSync(JSON.stringify({ version: 1, scopes: [...scopes].sort(), findings }), { level: 9 }).toString('base64');
+  return pack({ version: 1, scopes: [...scopes].sort(), findings });
 }
 
 function unpackState(text) {
-  const { version, scopes, findings } = JSON.parse(gunzipSync(Buffer.from(text, 'base64'), { maxOutputLength: 1 << 26 }).toString('utf8'));
+  const { version, scopes, findings } = unpack(text);
   if (version !== 1) throw new Error(`不支援的紀錄版本 ${version}`);
   if (!scopes.every((scope) => Object.hasOwn(scopeTitles, scope))) throw new Error(`不認得的檢查範圍：${scopes.join('、')}`);
   const entries = findings.map(([scope, id, name, firstSeen, listed, reminded, severity, installedVersion, fixedVersion]) => {
@@ -51,14 +46,6 @@ function unpackState(text) {
   });
   return { scopes, entries };
 }
-
-/** 值一律放進行內程式碼，@ 與 # 才不會變成提及或連結。 */
-function code(value) {
-  const text = String(value).replace(/[`\s]+/g, ' ').trim();
-  return `\`${text.length > maxValueLength ? `${text.slice(0, maxValueLength)}…` : text}\``;
-}
-
-const cell = (value) => code(value).replaceAll('|', '\\|');
 
 /** 同一個漏洞在同一個套件只算一筆。有例外的版本不列出；全部都有例外時 listed 是 false。 */
 function groupFindings(findings) {
@@ -86,18 +73,6 @@ function track(finding, previous) {
   const isNew = finding.listed && !previous?.listed;
   const remind = finding.listed && overdue && previous?.reminded !== deadline;
   return { ...finding, firstSeen, deadline, overdue, isNew, remind, reminded: remind ? deadline : previous?.reminded ?? '' };
-}
-
-/** 依序放入，直到超過長度；放不下的筆數交給 omitted 說明。 */
-function fitLines(lines, maxLength, omitted) {
-  const kept = [];
-  let length = omitted(lines.length).length + 1;
-  for (const line of lines) {
-    length += line.length + 1;
-    if (length > maxLength) return [...kept, omitted(lines.length - kept.length)];
-    kept.push(line);
-  }
-  return kept;
 }
 
 const deadlineText = ({ deadline, overdue }) => `${deadline}${overdue ? '（已逾期）' : ''}`;
@@ -144,31 +119,15 @@ function buildComment(listed) {
   ].join('\n').trim();
 }
 
-/** 只找這個 token 的身分開立的 issue：別人可以貼上同樣的標記，假造第一次發現日。沒有時回傳 undefined。 */
-function findIssue(issues, service) {
-  const recognized = issues.map((issue) => {
-    const marker = markerPattern.exec(issue.body);
-    return { ...issue, state: marker?.[2], open: issue.state === 'OPEN', services: [marker?.[1], titlePattern.exec(issue.title)?.[1]], tagged: issue.body.includes(markerTag) };
-  });
-  const [issue, ...others] = recognized.filter((item) => item.viewerDidAuthor && item.services.includes(service)).sort((a, b) => a.number - b.number);
-  for (const { number } of others) console.log(`[gate] 警告：issue #${number} 也屬於服務 ${service}，只更新最早的 #${issue.number}。請手動刪除多出來的`);
-  for (const { number } of recognized.filter((item) => !item.viewerDidAuthor && item.services[0] === service)) {
-    console.log(`[gate] 警告：issue #${number} 有服務 ${service} 的標記，但不是這個 token 的身分開立的，不採用`);
-  }
-
-  const repair = '請從 issue 的編輯紀錄找回最後的隱藏註解，貼回內文。要放棄原本的紀錄、重新起算時，刪除那張 issue';
-  if (!issue) {
-    const broken = recognized.find((item) => item.viewerDidAuthor && item.tagged && item.services.every((name) => name === undefined));
-    if (broken) throw new GateFailure(`issue #${broken.number} 的標題與隱藏註解都被改過，看不出屬於哪個服務，所以無法確定服務 ${service} 有沒有 issue。沒有做任何修改。${repair}`);
-    return undefined;
-  }
-  try {
-    if (issue.services[0] !== service) throw new Error('找不到這個服務的隱藏註解');
-    return { ...issue, state: unpackState(issue.state) };
-  } catch (error) {
-    throw new GateFailure(`讀不出 issue #${issue.number} 保存的第一次發現日（${error.message}），沒有做任何修改。${repair}`);
-  }
-}
+const issueKind = {
+  subject: '服務',
+  titlePattern,
+  markerPattern,
+  markerTag,
+  saved: '第一次發現日',
+  reset: '重新起算',
+  unpackState,
+};
 
 /**
  * 依這次的發現開立、更新、關閉或重新開啟服務的 issue，回傳結論。
@@ -177,7 +136,7 @@ function findIssue(issues, service) {
  * tracker 來自 issueTracker。
  */
 export async function syncRescanIssue({ service, image, runUrl, scopes: checked, findings, tracker }) {
-  const issue = findIssue(await tracker.list(), service);
+  const issue = findTrackedIssue(await tracker.list(), service, issueKind);
   const previous = issue?.state ?? { scopes: [], entries: [] };
   const previousByKey = new Map(previous.entries.map((entry) => [keyOf(entry), entry]));
   const skippedScopes = previous.scopes.filter((scope) => !checked.includes(scope));
@@ -194,16 +153,15 @@ export async function syncRescanIssue({ service, image, runUrl, scopes: checked,
   const summary = `重掃完成，${listed.length} 筆需要處理的漏洞`;
   const content = () => ({ title: titleOf(service), body: buildBody({ service, image, runUrl, listed, entries, scopes, skipped, open }) });
 
-  if (!issue) {
-    return listed.length === 0 ? summary : `${summary}，已開立 issue #${await tracker.create(content())}`;
-  }
-
-  // 已關閉時只有保存的紀錄變了才更新，例如有例外的漏洞已經修補
-  if (!open && !issue.open && packState({ scopes, entries }) === packState(issue.state)) return summary;
-  // 先留言再更新：更新失敗時，下次會重複留言，而不是漏掉通知
-  const comment = buildComment(listed);
-  if (comment) await tracker.comment(issue.number, comment);
-  await tracker.update(issue.number, { ...content(), state: open ? 'open' : 'closed' });
-  const action = open ? '重新開啟' : '關閉';
-  return `${summary}，已${issue.open === open ? '更新' : action} issue #${issue.number}`;
+  return writeTrackedIssue({
+    tracker,
+    issue,
+    open,
+    // 已關閉時只有保存的紀錄變了才更新，例如有例外的漏洞已經修補
+    unchanged: issue !== undefined && packState({ scopes, entries }) === packState(issue.state),
+    // 開立 issue 本身就會通知
+    comment: issue ? buildComment(listed) : '',
+    content,
+    summary,
+  });
 }

@@ -48,14 +48,14 @@ export class Tracker {
 
   /**
    * 執行一次重掃，並把 gate 對 issue 的修改套用回來。
-   * day：距離今天幾天；scan、download：Trivy 的回應；gh：優先採用的 gh 回應；tools：其他工具。
+   * args：gate 的完整參數；day：距離今天幾天；files：專案的檔案；gh：優先採用的 gh 回應；tools：其他工具。
    * 回傳 runGate 的結果加上 writes，也就是這次修改 issue 的呼叫。
    */
-  rescan(t, { day = 0, service = 'web', args = [], files = {}, scan = [], download = [], gh = [], tools = {}, env = {} } = {}) {
+  run(t, { args, day = 0, files = {}, gh = [], tools = {}, env = {} }) {
     const result = runGate(t, {
-      args: ['container', '--image', 'app@sha256:1234', '--rescan-service', service, ...args],
+      args,
       cwd: createProject(t, files),
-      tools: { trivy: trivy({ scan, download }), gh: [...gh, ...this.gh()], ...tools },
+      tools: { gh: [...gh, ...this.gh()], ...tools },
       env: {
         GATE_GITHUB_TOKEN: token,
         GITHUB_REPOSITORY: 'owner/repo',
@@ -69,5 +69,14 @@ export class Tracker {
     const writes = result.calls.filter(({ tool, args: called }) => tool === 'gh' && called[1] === '--method');
     if (result.code === 0) for (const call of writes) this.apply(call);
     return { ...result, writes };
+  }
+
+  /** 映像重掃。scan、download：Trivy 的回應；其他見 run。 */
+  rescan(t, { service = 'web', args = [], scan = [], download = [], tools = {}, ...options } = {}) {
+    return this.run(t, {
+      ...options,
+      args: ['container', '--image', 'app@sha256:1234', '--rescan-service', service, ...args],
+      tools: { trivy: trivy({ scan, download }), ...tools },
+    });
   }
 }

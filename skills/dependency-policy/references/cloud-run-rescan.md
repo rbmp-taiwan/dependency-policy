@@ -1,6 +1,6 @@
-# Cloud Run 的每週重掃
+# Cloud Run 的映像重掃
 
-部署 gate 只看得到部署當下的漏洞。重掃每週檢查正在接流量的映像，把漏洞寫進專案 repo 的 issue，每個服務一張。不論用哪條管道部署，都在 GitHub Actions 上執行。
+部署 gate 只看得到部署當下的漏洞。映像重掃每週檢查正在接流量的映像，把漏洞寫進專案 repo 的 issue，每個服務一張。它是每週重掃 workflow 裡的一個 job，和 lockfile 重掃放在同一份 workflow（[components.md](components.md#每週重掃)）。不論用哪條管道部署，都在 GitHub Actions 上執行。
 
 ## 偵測
 
@@ -18,11 +18,9 @@
 
 | 元件 | 方式 | 內容 |
 |---|---|---|
-| 重掃 workflow | 複製外殼、引用 action | `templates/common/rescan.yml` 寫成 `.github/workflows/dependency-policy-rescan.yml`，`include` 每個服務一筆 |
-| 確認 workflow 已進入預設分支 | 手動清單，合併之後 | 只在部署分支或開發分支不是預設分支時。GitHub 只在預設分支執行 `schedule`，讀的也是那裡的 `.trivyignore.yaml`，所以例外也要進預設分支。負責人：維護者 |
+| 映像重掃的 job | 複製、引用 action | `templates/common/rescan-image-job.yml` 接在重掃 workflow 的 `# __IMAGE_RESCAN_JOB__`，`include` 每個服務一筆。重掃讀的是預設分支上的 `.trivyignore.yaml` |
 | 建立唯讀 SA 與 WIF 綁定 | 手動清單，合併之前 | 見下方。負責人：GCP 專案管理者 |
-| 第一次重掃 | 手動清單，合併之後 | 在 Actions 手動執行 `dependency-policy-rescan`，確認每個服務都成功。這份 workflow 查詢 Cloud Run 的步驟沒有對真實的 GCP 專案測試過，所以一定要看過第一次的結果。負責人：維護者 |
-| repo 60 天沒有活動時的處理 | 手動清單，合併之後 | 只在公開 repo。GitHub 會停用排程，要手動重新啟用。負責人：維護者 |
+| 確認映像重掃的第一次結果 | 併入共通元件的「第一次重掃」 | 這個 job 查詢 Cloud Run 的步驟沒有對真實的 GCP 專案測試過，所以一定要看過每個服務第一次的結果 |
 
 私人 repo 的 Actions 分鐘數再加上：服務數 × 每次約 1–2 分鐘 × 每月 4–5 次。
 

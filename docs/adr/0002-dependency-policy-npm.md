@@ -40,6 +40,13 @@
 
 **沒有依賴的專案**：lockfile 裡除了專案自己與它的 workspace，沒有任何套件時，略過步驟 3，因為沒有東西可以驗證，`npm audit signatures` 在這種專案也會以失敗結束。只依 lockfile 的內容判斷，不看 npm 的訊息：依賴沒裝好時，npm 也會印出類似的訊息。其他步驟照常執行，包括驗證例外清單與繞過紀錄。
 
+**重掃步驟**（0001 §9 的 lockfile 重掃）：`npm` 入口的重掃模式（action 的 `rescan: true`）只執行：
+
+1. 驗證 `audit-ci.jsonc`，和步驟 1 相同，只是過期的例外視為無效、不讓工作失敗；其他格式問題一樣失敗。不讀 `gate-bypass.yaml`，也不檢查 lockfile 自身的內容。
+2. `audit-ci`，命令列參數與門檻（high）都和步驟 4 相同，包括下面蓋過 npm 設定的參數與 `workspace` 設定的檢查。
+
+不執行 `npm ci`、`npm audit signatures`，也不和 registry 比對。`npm audit` 只讀 lockfile，不需要 `node_modules`。issue 裡的套件、目前版本、修補版本（受影響範圍的上限）、修補方式（`fixAvailable`）與經由的直接依賴，取自 gate 在 audit-ci 之前讀取的 `npm audit --json` 報告；報告裡沒有 audit-ci 擋下的那一筆時（兩次查詢之間資料變了），工作失敗，issue 不變動，下次重掃再試。
+
 **不受 npm 設定影響**：下列設定寫在 `.npmrc` 或環境變數時，npm 會少查依賴，或完全不查卻回報沒有漏洞。步驟 2–4 執行的每個 npm 指令都用命令列參數蓋過（`audit-ci` 用 `extra-args` 轉交）：
 
 | 設定 | 影響 | 參數 |

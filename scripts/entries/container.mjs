@@ -3,7 +3,7 @@ import { bypassOptions, loadBypasses } from '../lib/bypass.mjs';
 import { readSource } from '../lib/data-source.mjs';
 import { loadExceptions } from '../lib/exceptions.mjs';
 import { GateFailure } from '../lib/gate-failure.mjs';
-import { issueTracker } from '../lib/issue-tracker.mjs';
+import { rescanTracker, takeToken } from '../lib/issue-tracker.mjs';
 import { isServiceName, syncRescanIssue } from '../lib/rescan-issue.mjs';
 import { runtimes } from '../lib/runtimes.mjs';
 import { sources } from '../lib/sources.mjs';
@@ -44,18 +44,8 @@ function describeBlocked({ title, condition = ' ' }, image, findings) {
 
 /** 檢查重掃需要的設定，回傳 syncRescanIssue 要用的 { service, runUrl, tracker }。 */
 function prepareRescan(service, token) {
-  const { GITHUB_REPOSITORY: repository, GITHUB_SERVER_URL: server, GITHUB_RUN_ID: run } = process.env;
   if (!isServiceName(service)) throw new GateFailure(`--rescan-service 是「${service}」，只能用英數字與 . _ / : -，以英數字開頭，最長 100 個字元`);
-  if (!token) throw new GateFailure('每週重掃需要能寫入 issue 的 token，由環境變數 GATE_GITHUB_TOKEN 傳入');
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) throw new GateFailure('每週重掃要在 GitHub Actions 執行，環境變數 GITHUB_REPOSITORY 是 issue 所在的 <owner>/<repo>');
-  return { service, runUrl: server && run ? `${server}/${repository}/actions/runs/${run}` : undefined, tracker: issueTracker({ repository, token }) };
-}
-
-/** 取出 token，並從環境變數移除，其他工具才不會拿到。 */
-function takeToken() {
-  const { GATE_GITHUB_TOKEN: token } = process.env;
-  delete process.env.GATE_GITHUB_TOKEN;
-  return token;
+  return { service, ...rescanTracker(token) };
 }
 
 export const containerEntry = {

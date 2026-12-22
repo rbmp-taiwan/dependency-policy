@@ -39,6 +39,7 @@ sed -E '/_auth|_password|username|:\/\/[^/]*@/s/=.*/=***/' .npmrc
 | 6. 部署 gate | 引用 | GitHub Actions 用 `templates/npm/deploy-steps.yml`，Cloud Build 用 `templates/npm/cloud-build-steps.yml`，位置由管道參考檔決定。後面的步驟怎麼處理 `node_modules`，見下方 |
 | 7. PR 步驟 | 引用 | `templates/npm/pr-steps.yml`，由共通元件的 PR workflow 使用 |
 | 8. pre-push | 複製，選用 | 見下方 |
+| 9. lockfile 重掃 | 引用 | `templates/npm/rescan-jobs.yml`，由共通元件的每週重掃 workflow 使用。每份 lockfile 在 `matrix` 的 `lockfile-dir` 各一筆，整個專案只有一個這樣的 job |
 
 寫完前四項後，在每個 lockfile 目錄執行 `npm ci`，確認新設定下仍然裝得起來。npm 指令會重新排版 `package.json`，依賴也會照字母排序；除此之外的 diff 都要在計畫裡。
 

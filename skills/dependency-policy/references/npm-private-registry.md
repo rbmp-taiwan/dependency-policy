@@ -42,6 +42,7 @@ token 一律叫 `NPM_TOKEN`。`.npmrc` 只寫引用，可以 commit：
 |---|---|
 | 部署 workflow | GitHub secret `NPM_TOKEN`。只在 `npm` 入口與安裝那兩步加 `env:`，內容是 `NPM_TOKEN: ${{ secrets.NPM_TOKEN }}`；不寫在 job 或 workflow 的 `env`，其他步驟才讀不到 |
 | PR workflow | 同樣只給入口與 `npm ci` 那兩步，驗證指令不給。風險見下方，由維護者決定 |
+| 每週重掃 workflow | 只給 lockfile 重掃的 `npm` 入口那一步。它不安裝，但 `.npmrc` 引用的環境變數不存在時 npm 會失敗 |
 | Cloud Build | Secret Manager，見下方 |
 | Dockerfile 的 builder | BuildKit 的 secret，見下方。不用 `ARG` 或 `ENV`，它們會留在映像的歷史裡 |
 | 本機跑 gate | 維護者在自己的 shell 設定 `NPM_TOKEN`，`docker run` 加 `--env NPM_TOKEN`，指令裡不寫值。你的 shell 讀不到時，請維護者執行並貼回結果；token 不要貼進對話 |
