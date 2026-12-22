@@ -69,7 +69,7 @@ describe('只引用 preset 一行的專案', () => {
       'dockerfile example-base digest 24',
       'dockerfile example-base pinDigest 24', // 來自 config:best-practices
       'github-actions rbmp-taiwan/dependency-policy minor v1.1.0',
-      'npm example-range pin 1.0.0',
+      'npm example-range minor ^1.0.0', // 只更新 lockfile，見下面的測試
       'npm example-settled minor 1.1.0',
       'renovate-config rbmp-taiwan/dependency-policy minor v1.1.0',
     ]);
@@ -86,6 +86,19 @@ describe('只引用 preset 一行的專案', () => {
 
   it('npm 新版未滿 3 天不會進入任何 PR', () => {
     assert.deepEqual(branches.filter((b) => b.upgrades.some((u) => u.depName === 'example-fresh')), []);
+  });
+
+  // 找不到鎖定版本時，pin 會釘到最新版而不經過冷卻期；改用 auto 後根本不會產生更新。
+  it('範圍寫法的 devDependency 找不到鎖定版本時，不會被釘成精確版本', () => {
+    assert.deepEqual(branches.filter((b) => b.upgrades.some((u) => u.depName === 'example-range-unlocked')), []);
+  });
+
+  it('範圍寫法的 devDependency 只在 lockfile 升到滿 3 天的版本，範圍寫法不變', () => {
+    const range = weekly().upgrades.filter((u) => u.depName === 'example-range');
+    assert.deepEqual(range.map(({ updateType, isLockfileUpdate, newValue, newVersion }) =>
+      ({ updateType, isLockfileUpdate, newValue, newVersion })), [
+      { updateType: 'minor', isLockfileUpdate: true, newValue: '^1.0.0', newVersion: '1.1.0' },
+    ]);
   });
 
   it('一般套件的 major 各自開 PR，不自動合併', () => {

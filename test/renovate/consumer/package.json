@@ -11,6 +11,7 @@
     "example-vuln-fresh": "1.0.0"
   },
   "devDependencies": {
-    "example-range": "^1.0.0"
+    "example-range": "^1.0.0",
+    "example-range-unlocked": "^1.0.0"
   }
 }

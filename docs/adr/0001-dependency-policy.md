@@ -180,10 +180,11 @@
     - 這兩種情況下，維護者只會從 PR workflow 或部署 gate 失敗得知漏洞，要自己升級或照第 3 節加例外。
 - **preset 的規則**：
   - `config:best-practices`，包含 Dockerfile 基底映像與建置設定（例如 `cloudbuild.yaml`）裡映像的 digest 釘選。
+    - 例外：npm 不採用它對 devDependencies 的範圍釘選（`pin`）。Renovate 不對 `pin` 套用冷卻期（Renovate 45 實測），釘到的版本如果未滿冷卻期，npm 會拒絕安裝，整個非 major 的 PR 都開不出來（0002 §4）。
   - 每個生態系的 `minimumReleaseAge` 和該生態系套件管理器的冷卻期對齊（生態系 ADR）。bot 的冷卻期如果比較短，提出的版本套件管理器會拒絕安裝。
   - Docker 的 digest 更新不設冷卻期。Docker Hub 重推 tag 時會重設時間戳，長冷卻期會讓 digest 更新一直卡住。
   - 中央元件的三處引用也不設冷卻期，原因見第 11 節。
-  - patch、minor、pin、digest 在冷卻期過後、PR workflow 綠燈時自動合併（自動合併的條件見下文）。
+  - patch、minor、digest（含 `pinDigest`）在冷卻期過後、PR workflow 綠燈時自動合併（自動合併的條件見下文）。`pin` 也會自動合併，但不經過冷卻期。
   - 非 major 的升級每個 repo **每週合成一個 PR**（`groupName` 加 `schedule`，例如每週一早上）。安全修補照 Renovate 預設，不受 schedule 限制。
   - Docker digest 更新不會標成安全更新，所以也照每週的 schedule，最長約等 7 天。部署 gate 因為 OS 套件或 runtime 擋下、等不到下週時，維護者從 Renovate 的 Dependency Dashboard 勾選「Awaiting Schedule」裡的那一項，立即開出 PR；或照第 3 節加例外。
   - major 各自開 PR，由人工合併。

@@ -33,6 +33,12 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": "npm 的 devDependencies 不做範圍釘選（pin），覆寫 config:best-practices 的 :pinDevDependencies（docs/adr/0002-dependency-policy-npm.md §4）。Renovate 不對 pin 套用冷卻期，釘到的版本可能未滿 3 天而被 npm 拒絕，整個非 major 的 PR 都開不出來",
+      "matchDatasources": ["npm"],
+      "matchDepTypes": ["devDependencies"],
+      "rangeStrategy": "auto"
+    },
+    {
       "description": "Docker digest 不設冷卻期：重推 tag 會重設時間戳，會一直卡住",
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["digest", "pinDigest"],

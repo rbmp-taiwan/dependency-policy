@@ -22,7 +22,9 @@ const npmPackages = {
   'example-major-b': { '1.0.0': days(400), '2.0.0': SETTLED },
   'example-vuln-settled': { '1.0.0': days(400), '1.0.1': SETTLED },
   'example-vuln-fresh': { '1.0.0': days(400), '1.0.1': FRESH },
-  'example-range': { '1.0.0': days(400) },
+  'example-range': { '1.0.0': days(400), '1.1.0': SETTLED, '1.2.0': FRESH },
+  // 範例專案的 lockfile 故意沒有它，就像 workspace 被 hoist 時 Renovate 找不到鎖定版本。
+  'example-range-unlocked': { '1.0.0': days(400), '1.0.1': FRESH },
 };
 
 // 中央 repo 剛發布的版本：冷卻期若只套到其中一處，三處就會錯開。

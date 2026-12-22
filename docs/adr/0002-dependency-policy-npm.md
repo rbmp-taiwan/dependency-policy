@@ -96,6 +96,8 @@
 
 npm 的 `minimumReleaseAge` 為 3 天，對齊 `.npmrc` 的 `min-release-age`。
 
+`devDependencies` 的範圍寫法（例如 `^19`）不做範圍釘選（`pin`），覆寫 `config:best-practices` 的 `:pinDevDependencies`，改用 Renovate 對 npm 的預設 `rangeStrategy`（`auto`）。範圍內的新版只更新 lockfile，範圍寫法不變，並照樣等冷卻期。原因是 Renovate 不對 `pin` 套用冷卻期：Renovate 找不到鎖定版本時（例如 workspace 的依賴被 hoist），`pin` 會釘到最新版，未滿 3 天就會被 `.npmrc` 拒絕；這時 `pin` 實際上也是升級。已經寫成精確版本的依賴不受影響。
+
 ### 5. critical 手動繞過冷卻期（0001 §7）
 
 ```sh
