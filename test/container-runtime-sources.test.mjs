@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { test } from 'node:test';
-import { createProject, runGate } from './helpers/gate.mjs';
+import { blockedLines, createProject, runGate } from './helpers/gate.mjs';
 import { advisory, imageWithoutNode, nodeImage, releases, schedule, securityWg, serveNodeData, tarball } from './helpers/node-runtime.mjs';
 import { bypassRecord, utcDay, yamlRecords } from './helpers/records.mjs';
 import { scanned, trivy, vulnerability } from './helpers/trivy-tool.mjs';
@@ -158,6 +158,28 @@ const osVulnerable = { scan: [scanned(vulnerability('CVE-2026-1001', 'apt'))] };
 
 test('OS 套件與 runtime 都有漏洞時一次列出', async (t) => {
   assertBlocked(await run(t, { tool: osVulnerable, data: { advisories: [vulnerable] } }), /CVE-2026-1001/, new RegExp(cve));
+});
+
+test('OS 套件與 runtime 都擋下時，兩段原因各自以 [gate] 開頭，明細不加', async (t) => {
+  const result = await run(t, { tool: osVulnerable, data: { advisories: [vulnerable] } });
+
+  assert.equal(result.code, 1, result.output);
+  const lines = blockedLines(result, 'container');
+  assert.equal(lines.length, 2, result.output);
+  assert.match(lines[0], /映像 app:latest 的 OS 套件：1 筆/);
+  assert.match(lines[1], /映像 app:latest 的 Node runtime：1 筆/);
+  assert.match(result.output, /^  - CVE-2026-1001（high）/m);
+  assert.match(result.output, new RegExp(`^  - ${cve}（high）`, 'm'));
+});
+
+test('一項檢查失敗、另一項有漏洞時，兩段原因各自以 [gate] 開頭', async (t) => {
+  const result = await run(t, { tool: osVulnerable, data: { advisories: [outage] } });
+
+  assert.equal(result.code, 1, result.output);
+  const lines = blockedLines(result, 'container');
+  assert.equal(lines.length, 2, result.output);
+  assert.match(lines[0], /OS 套件：1 筆/);
+  assert.match(lines[1], /node-security-wg/);
 });
 
 const noDatabase = { download: [{ code: 1, stderr: 'FATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from any source: 1 error occurred:\n\t* OCI repository error: 1 error occurred:\n\t* GET https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2: unexpected status code 503 Service Unavailable\n' }] };

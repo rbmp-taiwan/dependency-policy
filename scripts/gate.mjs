@@ -40,6 +40,7 @@ try {
   console.log(`\n[gate] ${command.name}：${conclusion}`);
 } catch (error) {
   if (!(error instanceof GateFailure)) throw error;
-  console.error(`\n[gate] ${command.name} 擋下：${error.message}`);
+  // 每一段原因各自以 [gate] 開頭，用 [gate] 搜尋 log 才找得到每一段；段落裡縮排的明細不加
+  console.error(`\n${error.problems.map((problem) => `[gate] ${command.name} 擋下：${problem}`).join('\n')}`);
   process.exitCode = 1;
 }

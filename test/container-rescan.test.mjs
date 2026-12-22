@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createProject, runGate } from './helpers/gate.mjs';
+import { blockedLines, createProject, runGate } from './helpers/gate.mjs';
 import { Tracker, token } from './helpers/github.mjs';
 import { advisory, nodeImage, securityWg, serveNodeData } from './helpers/node-runtime.mjs';
 import { bypassRecord, utcDay, yamlRecords } from './helpers/records.mjs';
@@ -320,6 +320,19 @@ test('其中一項檢查讀不到資料時，另一項沒有發現也不關閉 i
 
   assert.equal(result.code, 1, result.output);
   assert.equal(result.writes.length, 0);
+});
+
+test('重掃沒有完成時，「重掃沒有完成」與後面每一段原因都以 [gate] 開頭', async (t) => {
+  const { env } = await serveNodeData(t, { advisories: [{ status: 503 }] });
+  const result = new Tracker().rescan(t, { scan: [scanned(apt)], args: ['--runtime', 'node'], tools: { docker: nodeImage('v24.23.0') }, env });
+
+  assert.equal(result.code, 1, result.output);
+  const lines = blockedLines(result, 'container');
+  assert.equal(lines.length, 3, result.output);
+  assert.match(lines[0], /重掃沒有完成/);
+  assert.match(lines[1], /OS 套件：1 筆/);
+  assert.match(lines[2], /node-security-wg/);
+  assert.match(result.output, /^  - CVE-2026-1001（high）/m);
 });
 
 test('內容有問題的 gate-bypass.yaml 不影響重掃', (t) => {

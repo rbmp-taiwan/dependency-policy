@@ -76,11 +76,11 @@ export const containerEntry = {
     const problems = results.map(({ check, failure, findings }) => failure ?? describeBlocked(check, image, findings)).filter((problem) => problem !== null);
 
     if (!rescan) {
-      if (problems.length > 0) throw new GateFailure(problems.join('\n'));
+      if (problems.length > 0) throw new GateFailure(problems);
       return undefined;
     }
     // 沒有完整的結果就不能更新 issue，否則沒掃到的會變成已修補
-    if (results.some(({ failure }) => failure !== undefined)) throw new GateFailure(`重掃沒有完成，issue 沒有更新。\n${problems.join('\n')}`);
+    if (results.some(({ failure }) => failure !== undefined)) throw new GateFailure(['重掃沒有完成，issue 沒有更新。', ...problems]);
     for (const problem of problems) console.log(`[gate] ${problem}`);
     return syncRescanIssue({ ...rescan, image, scopes: checks.map(({ scope }) => scope), findings: results.flatMap(({ findings }) => findings) });
   },

@@ -10,6 +10,9 @@ import { readCalls } from './tool-calls.mjs';
 
 export { readCalls };
 
+/** 擋下時每一段原因的第一行：以 [gate] 開頭、看得出是哪個子命令擋下的那些行。 */
+export const blockedLines = ({ output }, command) => output.split('\n').filter((line) => line.startsWith(`[gate] ${command} 擋下：`));
+
 const gatePath = fileURLToPath(new URL('../../scripts/gate.mjs', import.meta.url));
 const stubPath = fileURLToPath(new URL('./tool-stub.mjs', import.meta.url));
 
