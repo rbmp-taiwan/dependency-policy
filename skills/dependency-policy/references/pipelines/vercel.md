@@ -8,7 +8,7 @@
 
 | 項目 | 怎麼偵測 |
 |---|---|
-| 目前怎麼部署 | Git integration、既有的 workflow、有人手動執行 `vercel`，可能同時有好幾種。production branch 就是 `__DEPLOY_BRANCH__` |
+| 目前怎麼部署 | Git integration、既有的 workflow、有人手動執行 `vercel`，可能同時有好幾種。[detection.md](../detection.md) 的「部署管道」從 GitHub 紀錄查到的 Vercel 跡象，表示有 Git integration。production branch 就是 `__DEPLOY_BRANCH__` |
 | Vercel 專案 | 這個 repo 部署成幾個 Vercel 專案，以及每個的 Root Directory。設定檔（`vercel.json` 或 `vercel.ts`）放在 Root Directory |
 | Install／Build Command | 設定檔的 `installCommand`、`buildCommand`，以及 dashboard 上的 override（設定檔優先）。Install Command 如果不是只照 lockfile 安裝（例如另外裝別的套件），gate 就沒有檢查到全部 |
 | Ignored Build Step | 設定檔的 `ignoreCommand` 與 dashboard 的設定。改由 Actions 部署後不再生效，處理方式見「部署 workflow」 |
