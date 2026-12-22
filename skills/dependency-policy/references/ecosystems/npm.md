@@ -9,7 +9,7 @@
 | lockfile | 每份 `package-lock.json` 的目錄，各自是一個 `__LOCKFILE_DIR__`，各一套元件。workspace 由所在的 lockfile 涵蓋。只有 `package.json` 時，計畫列入產生 lockfile |
 | gate 會擋下的 lockfile | `lockfileVersion` 是 1；同一個目錄有 `npm-shrinkwrap.json`；registry 套件缺少 `integrity`；`resolved` 是 git 或 registry 以外的網址（公司自己的 registry 不算，見「私有 registry」）。修法見「元件」第 1 步 |
 | 帶安裝腳本的依賴 | lockfile 裡所有 `"hasInstallScript": true` 的套件，包括這台電腦沒有安裝的其他平台套件。逐一查明腳本做什麼，建議允許或拒絕 |
-| 驗證指令 | `package.json` 的 `scripts` 裡的型別檢查、測試、build。有 `tsconfig.json` 但沒有型別檢查的 script 時，候選是 `npx tsc --noEmit`。`npm init` 產生的 `echo "Error: no test specified"` 不算測試 |
+| 驗證指令 | `package.json` 的 `scripts` 裡的型別檢查、測試、build。有 `tsconfig.json` 但沒有型別檢查的 script 時，候選是 `npx tsc --noEmit`。`npm init` 產生的 `echo "Error: no test specified"` 不算測試。在乾淨的 checkout 試跑時，被忽略的 `.npmrc` 要先複製進去再 `npm ci`，不要印出內容，它會隨 worktree 一起移除。已知要先產生檔案的：依賴是 `next` 15.5 以上，而且有驗證指令會執行 `tsc`（包括透過 script 執行）時，要加 `npx next typegen`，因為 `PageProps`、`LayoutProps`、`RouteContext` 這類型別宣告在 `.next/types/`，乾淨的 checkout 沒有。只跑 `next build`，或那個 script 已經先跑 `next typegen` 時不用加 |
 | `.npmrc` | 每個 lockfile 目錄都直接看檔案在不在：被忽略的檔案不會出現在 `git ls-files`。有就用下方的指令讀，它會遮住憑證；`git check-ignore -v <目錄>/.npmrc` 有輸出就是被忽略了。**被忽略或含有憑證時，見「`.npmrc` 進 repo」** |
 | 私有 registry | `.npmrc` 的 `registry=` 或 `@<scope>:registry=`、lockfile 的 `resolved` 指向 `registry.npmjs.org` 以外的主機；再問維護者有沒有寫在使用者層級的設定。有就讀 [npm-private-registry.md](../npm-private-registry.md) |
 | 其他既有設定 | `allowScripts`、`devEngines`、`audit-ci.jsonc` |
@@ -47,7 +47,7 @@ sed -E '/_auth|_password|username|:\/\/[^/]*@/s/=.*/=***/' .npmrc
 - `__LOCKFILE_DIR__`：lockfile 的目錄，相對於 repo 根目錄，根目錄是 `.`。
 - `__NODE_VERSION__`：專案部署時用的 Node major 版本。
 - `__NPM_VERSION__`：npm 11 的最新正式版（`npm view npm@11 version --json` 的最後一個）。`setup-node` 裝的 Node 附的 npm 已經是 11.18 以上時刪除那一步；`https://nodejs.org/dist/index.json` 列出每個 Node 版本附的 npm。`node-version` 只寫 major 時，runner 可能用預先安裝的較舊版本，所以要刪除那一步的話，`__NODE_VERSION__` 寫成下限，例如 `>=24.20.0 <25`，並保留範本的引號，否則 YAML 無法解析。
-- `__VERIFY_COMMAND__`：維護者勾選的驗證指令，每個指令重複一次那個 step。一項都沒有時，連同 `setup-node`、`npm ci` 一起刪除，只留 cache 與 gate。
+- `__VERIFY_COMMAND__`：維護者勾選的驗證指令，每個指令重複一次那個 step。需要先產生檔案的（例如 `npx next typegen`），產生的指令也各用一個 step，排在 `npm ci` 之後、第一個用到它的驗證指令之前。一項都沒有時，連同 `setup-node`、`npm ci` 一起刪除，只留 cache 與 gate。
 
 **入口留下的 `node_modules`**：`npm` 入口會重裝 `node_modules`，而且不跑安裝腳本；之後的 `npm install` 看到套件都在，也不會補跑，原生模組與產生的檔案就會缺少。
 
