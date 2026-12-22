@@ -15,7 +15,8 @@ runner 指最後一個 stage（或 build 時 `--target` 指定的 stage），也
 | 執行時寫入的路徑與使用者 | 上傳、快取、暫存檔寫到哪裡。`nonroot` 映像以 uid 65532 執行，只能寫入 `/tmp` 與 `--chown` 給它的目錄 |
 | builder 的 libc | builder 是 Alpine（musl）而精簡基底是 Debian（glibc）時，原生模組與 Prisma 這類附執行檔的套件會載入失敗 |
 | 語言 runtime 的版本 | builder、runner 與專案宣告的版本是否一致，和生態系參考檔指定的基底差多少 |
-| `.dockerignore` | 有沒有漏掉本機安裝的依賴，或誤排除 builder 要 `COPY` 的設定檔（常見的是 `.npmrc`、`.*`）。context 裡不在 git 裡的機密檔（`.env*`、金鑰、憑證）會不會被 `COPY` 帶進 builder：雲端 build 從 git checkout 不受影響，本機 build 與步驟 5 會帶進去。builder 用到 git 裡的 `.env*` 時，列給維護者確認它是公開設定、不是機密 |
+| `.dockerignore` | 有沒有漏掉本機安裝的依賴，或誤排除 builder 要 `COPY` 的設定檔（常見的是 `.npmrc`、`.*`） |
+| context 裡的機密檔 | 不在 git 裡、會被 `COPY` 帶進 builder 的檔案（`.env*`、金鑰、憑證）。build 用的是工作目錄而不是 git checkout 時（本機 build、步驟 5、`gcloud builds submit`、`gcloud run deploy --source`），它們會留在 builder 的 layer。builder 用到已 commit 的 `.env*` 時，列給維護者確認它是公開設定、不是機密 |
 | 服務自訂的啟動指令 | 問維護者：Cloud Run 服務有沒有另外設定 `command` 或 `args`。有的話它會蓋掉映像的 `ENTRYPOINT`／`CMD`，改了啟動方式就要一起改，列入手動清單，和合併同時進行，負責人是 GCP 專案管理者 |
 | 啟動需要的環境變數 | 問維護者。步驟 5 要在本機啟動一次容器，缺的用假值 |
 
@@ -26,7 +27,7 @@ runner 指最後一個 stage（或 build 時 `--target` 指定的 stage），也
 | builder 的設定檔 | 修改 | 安裝依賴之前的 `COPY` 加上生態系參考檔「Dockerfile」段列出的檔案 |
 | runner 基底 | 修改 | 見下方「換 runner 基底」 |
 | 所有 `FROM` 釘 digest | 修改 | 包括 builder，寫成 `<映像>:<tag>@<digest>`；值來自 `ARG` 時寫在 `ARG`。digest 的查法和 [gate 映像](components.md#代入值)相同。引用前一個 stage 的 `FROM` 不用釘 |
-| `.dockerignore` | 修改或新增 | 放在 build 的 context。排除 `.git`、`**/.env*`、偵測到的其他機密檔與生態系參考檔列出的項目；沒有 `**/` 開頭的規則只比對 context 的根目錄；builder 要 `COPY` 的檔案被既有規則排除時（例如 build 時讀取、已 commit 的 `.env.production`），加 `!<檔名>` |
+| `.dockerignore` | 修改或新增 | 放在 build 的 context。排除 `.git`、`**/.env*`、偵測到的其他機密檔與生態系參考檔列出的項目；沒有 `**/` 開頭的規則只比對 context 的根目錄；builder 要 `COPY` 的檔案被既有規則排除時，在那條規則之後加 `!<檔名>`。已 commit 的 `.env*` 等維護者確認是公開設定才加回來；是機密時先停下來和維護者討論 |
 | `.trivyignore.yaml` | 複製 | `templates/common/trivyignore.yaml`，放在 repo 根目錄，所有映像共用 |
 | `container` 入口 | 引用 | 位置由管道參考檔決定，`runtime` 的值見生態系參考檔；映像裡沒有支援的 runtime 時是空字串 |
 | 每週重掃 | 複製外殼、引用 action | 見 [cloud-run-rescan.md](cloud-run-rescan.md) |
