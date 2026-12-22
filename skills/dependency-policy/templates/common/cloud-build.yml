@@ -1,16 +1,16 @@
 steps:
   # __CLOUD_BUILD_STEPS__
   - id: build
-    name: gcr.io/cloud-builders/docker
+    name: __DOCKER_BUILDER_IMAGE__
     args: ['build', '--tag=__IMAGE__', '.']
   # 依賴政策：映像的 OS 套件或 runtime 有 high／critical 漏洞就停在這裡，不 push
   - id: gate-container
     name: __GATE_IMAGE__
     args: ['container', '--image=__IMAGE__', '--runtime=__RUNTIME__']
   - id: push
-    name: gcr.io/cloud-builders/docker
+    name: __DOCKER_BUILDER_IMAGE__
     args: ['push', '__IMAGE__']
   - id: deploy
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    name: __CLOUD_SDK_IMAGE__
     entrypoint: gcloud
     args: ['run', 'deploy', '__SERVICE__', '--image=__IMAGE__', '--region=__REGION__', '--quiet']

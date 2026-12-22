@@ -9,7 +9,7 @@ import { createProject, installStubs, readCalls, runGate } from '../helpers/gate
 import { distrolessImage, serveNodeData } from '../helpers/node-runtime.mjs';
 import { auditCi, npm, npmProject } from '../helpers/npm-tools.mjs';
 import { utcDay } from '../helpers/records.mjs';
-import { composeSteps, readSkillFile, render, skillFiles, stepsFor } from '../helpers/skill.mjs';
+import { composeSteps, placeholders, readSkillFile, render, skillFiles, stepsFor } from '../helpers/skill.mjs';
 import { scanned, trivy, vulnerability } from '../helpers/trivy-tool.mjs';
 
 describe('Cloud Build 範本', () => {
@@ -20,6 +20,13 @@ describe('Cloud Build 範本', () => {
     return parse(render(text)).steps;
   };
   const values = { __GATE_IMAGE__: 'gate', __RUNTIME__: 'node', __IMAGE__: 'app:latest' };
+
+  test('每一步的映像都在導入時代入，範本不寫死', () => {
+    for (const path of ecosystems) {
+      const images = parse(composeSteps(shell, path)).steps.map(({ name }) => name);
+      assert.deepEqual(images.filter((name) => placeholders(name)[0] !== name), [], path);
+    }
+  });
 
   test('每個有範本的生態系都有 Cloud Build 步驟', () => {
     assert.deepEqual(ecosystems, skillFiles.filter((path) => path.endsWith('/deploy-steps.yml')).map((path) => path.replace('/deploy-steps.yml', '/cloud-build-steps.yml')));

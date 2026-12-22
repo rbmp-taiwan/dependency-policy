@@ -179,7 +179,7 @@
     - Renovate 的修補 PR 只能在既有的版本範圍內更新間接依賴。要升上層套件的 major 才能修時，不會有修補 PR。
     - 這兩種情況下，維護者只會從 PR workflow 或部署 gate 失敗得知漏洞，要自己升級或照第 3 節加例外。
 - **preset 的規則**：
-  - `config:best-practices`，包含 Dockerfile 基底映像的 digest 釘選。
+  - `config:best-practices`，包含 Dockerfile 基底映像與建置設定（例如 `cloudbuild.yaml`）裡映像的 digest 釘選。
   - 每個生態系的 `minimumReleaseAge` 和該生態系套件管理器的冷卻期對齊（生態系 ADR）。bot 的冷卻期如果比較短，提出的版本套件管理器會拒絕安裝。
   - Docker 的 digest 更新不設冷卻期。Docker Hub 重推 tag 時會重設時間戳，長冷卻期會讓 digest 更新一直卡住。
   - 中央元件的三處引用也不設冷卻期，原因見第 11 節。
@@ -220,6 +220,7 @@
   - 所有 `FROM` 和 Trivy 映像都釘 digest。
   - runner 需要 shell 時（`CMD`／`ENTRYPOINT` 用 shell、healthcheck、啟動腳本），導入時逐案決定：改寫啟動方式、改用其他基底，或先留在原本的基底，把漏洞列入例外。
   - 換基底要和 gate 同時上線。
+- **Cloud Build 步驟的映像**也釘 digest：這些步驟拿得到 Cloud Build SA 的權限。導入 skill 新寫的步驟在寫入時就釘上，之後由 Renovate 更新；專案原有的步驟交給 Renovate 釘選。
 - **Trivy**：
   - 只掃 OS 套件（`--pkg-types os --ignore-unfixed`）。依賴由各生態系入口負責；打包進 bundle 的依賴 Trivy 也看不到。
   - Trivy 在 2026-03 發生過供應鏈事件（GHSA-69fq-xp46-6x23），所以映像一律釘 digest，Action 一律釘 commit SHA。版本與 digest 只寫在 `scripts/trivy.Dockerfile`，gate 執行前會檢查 Trivy 的版本和它一致。
