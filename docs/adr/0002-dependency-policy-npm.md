@@ -29,10 +29,12 @@
   - `resolved` 是慣用的網址（`…/<名稱>/-/<名稱>-<版本>.tgz`）時，名稱與版本要相符。
   - 每個套件都要有 `integrity`，而且只能是 `sha512` 或 `sha1`。沒有時 npm 不確認內容，也可能改用旁邊 `yarn.lock` 的來源。可以沒有 `resolved`，npm 會依名稱與版本向 registry 取得。
   - 來源是 git 或其他不認得的格式、link 指向另一個安裝好的套件、`lockfileVersion` 是 1，或另有 `npm-shrinkwrap.json` 時擋下。npm 會改用 `npm-shrinkwrap.json`，只複製 `package-lock.json` 去建置時裝的就不同。
-- **和 registry 比對**：用 `npm pack --dry-run --json` 取得 registry 上每個「名稱@版本」的內容，`integrity` 裡的每個雜湊都要相符。
-  - 用 npm 查，registry 的位址、scope 與認證就和安裝時相同。
+- **和 registry 比對**：讀 registry 上每個「名稱@版本」的 metadata（packument 裡那個版本的 `dist`），lockfile `integrity` 裡的每個雜湊都要相符：`sha512` 對 `dist.integrity`，`sha1` 對 `dist.shasum`。
+  - 用 npm 自己的設定：gate 用釘住的那份 npm 附帶的 `pacote` 與 `@npmcli/config`，照 npm 的方式載入設定，命令列參數也和其他步驟相同，所以 registry 的位址、scope 與認證（還有 proxy、CA）和安裝時相同。
+  - 不下載 tarball。gate 確保 lockfile 的 `integrity` 等於 registry 上該版本的值，`npm audit signatures` 確認這個值有 registry 的簽章；任何平台執行 `npm ci`（包括 Dockerfile 在部署平台上安裝）都會依 lockfile 的這個值驗證下載的 tarball。所以 registry 送出的 tarball 和 metadata 不一致時，安裝會以 `EINTEGRITY` 失敗，不會裝進去；差別只在由安裝那一步擋下，而不是 gate。
+  - metadata 沒有 `dist.integrity` 的套件（某些私有 registry）改用 `npm pack --dry-run --json` 下載 tarball，由 npm 計算。
   - 這個平台沒有安裝的選用套件也會比對，部署的平台可能不同。`npm audit signatures` 不檢查它們，所以只確認和 registry 相同，沒有驗證簽章；沒有提供簽章公鑰的 registry 也一樣。
-  - 約 1,600 個套件在 4 核心上多花 30 秒。其他平台的套件要另外下載，有許多平台專用執行檔的專案會更久。
+  - 979 個套件在 2 核心上約 8 秒（npm 快取是空的）、約 3 秒（快取熱），本機 Docker `--cpus=2` 實測。
 - **別名（`npm:`）與 repo 裡的檔案（`file:` 的 tarball）**：安裝後，至少要有一個用到它的 `package.json` 或 `overrides` 這樣指定。以安裝好的 `package.json` 為準，lockfile 裡記載的依賴關係也可能是假的。
 - **不比對的內容**：
   - repo 裡的 `file:` tarball，會在 log 列出；workspace 與 link 的目錄。它們是 repo 的內容，不是 registry 的套件，要由 code review 把關。
@@ -62,9 +64,9 @@
 | `source` | 資料源 |
 |---|---|
 | `npm-advisories` | `audit-ci`／`npm audit` 讀取的 advisory API |
-| `npm-signatures` | `npm audit signatures` 讀取的所有來源：Sigstore TUF（`tuf-repo-cdn.sigstore.dev`，官方 registry 的公鑰從這裡取）、registry 的公鑰、每個套件的 metadata，以及來源證明（attestation）；和 lockfile 比對時讀取的 metadata 與 tarball |
+| `npm-signatures` | `npm audit signatures` 讀取的所有來源：Sigstore TUF（`tuf-repo-cdn.sigstore.dev`，官方 registry 的公鑰從這裡取）、registry 的公鑰、每個套件的 metadata，以及來源證明（attestation）；和 lockfile 比對時讀取的 metadata，以及 metadata 沒有 `integrity` 時下載的 tarball |
 
-**讀不到與檢查到問題的區分**：npm 和 audit-ci 在兩種情況的結束碼都是 1，所以 gate 依 `npm --json` 的輸出判斷。HTTP 5xx、429、逾時、連線或 DNS 失敗、回應不是 JSON，以及下載 Sigstore TUF 失敗，算讀不到；其他（例如 401、404、憑證錯誤、找不到公鑰）不能繞過。advisory API 回應 200 但內容是空的時，和沒有漏洞無法區分，接受這個風險。
+**讀不到與檢查到問題的區分**：npm 和 audit-ci 在兩種情況的結束碼都是 1，所以 gate 依 `npm --json` 的輸出判斷；和 registry 比對時讀 metadata 不經過 npm 指令，改看 `pacote` 的錯誤，標準相同。HTTP 5xx、429、逾時、連線或 DNS 失敗、回應不是 JSON，以及下載 Sigstore TUF 失敗，算讀不到；其他（例如 401、404、憑證錯誤、找不到公鑰）不能繞過。advisory API 回應 200 但內容是空的時，和沒有漏洞無法區分，接受這個風險。
 
 ### 2. 例外清單：`audit-ci.jsonc`（0001 §3）
 

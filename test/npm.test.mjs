@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createProject, runGate } from './helpers/gate.mjs';
-import { auditCi, auditReport, lockedLodash, npm, npmProject, steps } from './helpers/npm-tools.mjs';
+import { auditCi, auditReport, lockedLodash, npm, npmProject, registry as defaultRegistry, steps } from './helpers/npm-tools.mjs';
+import { serveRegistry } from './helpers/registry.mjs';
 
 const cleanTools = { npm: npm(), 'audit-ci': auditCi() };
 
@@ -12,8 +14,10 @@ test('乾淨的專案通過', (t) => {
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(
     steps(result.calls).map(({ tool, args }) => [tool, ...args.slice(0, 2)].join(' ')),
-    ['npm ci --ignore-scripts', 'npm audit signatures', 'npm pack --json', 'npm audit --json', 'audit-ci --high --package-manager'],
+    ['npm ci --ignore-scripts', 'npm audit signatures', 'npm audit --json', 'audit-ci --high --package-manager'],
   );
+  // 和 registry 比對讀的是套件的 metadata，不執行 npm pack
+  assert.deepEqual(result.registryRequests.map(({ path }) => path), ['lodash']);
 });
 
 test('依序印出安裝、簽章驗證、和 registry 比對、漏洞檢查的耗時', (t) => {
@@ -114,13 +118,21 @@ for (const [flag, setting] of [
   test(`每個步驟都帶 ${flag}，不受 ${setting} 影響`, (t) => {
     const { calls } = runGate(t, { args: ['npm'], cwd: createProject(t, npmProject), tools: cleanTools });
 
-    assert.equal(steps(calls).length, 5);
+    assert.equal(steps(calls).length, 4);
     for (const { tool, args } of steps(calls)) {
       // 經由 audit-ci 轉交給 npm 的參數前面有反斜線
       assert.ok(args.includes(tool === 'npm' ? flag : `\\${flag}`), `${tool} ${args.join(' ')}`);
     }
   });
 }
+
+test('和 registry 比對時，這些參數一樣蓋過專案的設定', (t) => {
+  // offline=true 時只看快取，查不到就失敗
+  const result = runGate(t, { args: ['npm'], cwd: createProject(t, { ...npmProject, '.npmrc': 'offline=true\n' }), tools: cleanTools });
+
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(result.registryRequests.map(({ path }) => path), ['lodash']);
+});
 
 // 這個設定沒有參數可以蓋過：npm 只會查列出的 workspace。輸出取自真實的 npm 12.2.3
 for (const [npmVersion, response] of [
@@ -208,11 +220,15 @@ test('lockfile-dir 可指向 monorepo 裡的任一份 lockfile，每個步驟都
     'services/api/package.json': npmProject['package.json'],
     'services/api/package-lock.json': npmProject['package-lock.json'],
   });
-  const result = runGate(t, { args: ['npm', '--lockfile-dir', 'services/api'], cwd: root, tools: cleanTools });
+  const registry = serveRegistry(t, defaultRegistry());
+  // 和 registry 比對也照那裡的 .npmrc
+  writeFileSync(join(root, 'services', 'api', '.npmrc'), `${registry.url.replace(/^http:/, '')}:_authToken=api-token\n`);
+  const result = runGate(t, { args: ['npm', '--lockfile-dir', 'services/api'], cwd: root, tools: cleanTools, env: { npm_config_registry: registry.url } });
 
   assert.equal(result.code, 0, result.output);
-  assert.equal(steps(result.calls).length, 5);
+  assert.equal(steps(result.calls).length, 4);
   for (const { cwd } of steps(result.calls)) assert.equal(cwd, join(root, 'services', 'api'));
+  assert.deepEqual(registry.requests(), [{ path: 'lodash', authorization: 'Bearer api-token' }]);
 });
 
 test('lockfile-dir 裡沒有 package-lock.json 時擋下，並指出路徑', (t) => {

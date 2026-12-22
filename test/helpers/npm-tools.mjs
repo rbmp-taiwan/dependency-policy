@@ -29,6 +29,33 @@ export const npmProject = {
   },
 };
 
+/** registry 上 lodash 4.17.11 的 dist，取自 npmjs 的 packument（略去 npm-signature）。 */
+export const lodashDist = {
+  shasum: lodash.shasum,
+  tarball: 'https://registry.npmjs.org/lodash/-/lodash-4.17.11.tgz',
+  fileCount: 1049,
+  integrity: lodash.integrity,
+  signatures: [{ sig: 'MEQCIHmNHdCN0DakUOXb7LxyfZOiLR1OqvwaJom6Kd6tGt9sAiBMb725nE4/3CYwfOPdxz7GLJwyAf/jhOlfO2bAEiwXcQ==', keyid: 'SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA' }],
+  unpackedSize: 1399577,
+};
+
+/**
+ * registry 替身對一個套件的回應：格式和 npmjs 給 npm 的 packument（application/vnd.npm.install-v1+json）相同。
+ * versions 是「版本 → dist」。
+ */
+export const packument = (name, versions) => ({
+  path: name.replace('/', '%2f'),
+  body: JSON.stringify({
+    name,
+    'dist-tags': { latest: Object.keys(versions).at(-1) },
+    versions: Object.fromEntries(Object.entries(versions).map(([version, dist]) => [version, { name, version, dist }])),
+    modified: '2026-12-22T00:32:53.000Z',
+  }),
+});
+
+/** registry 替身的回應，overrides 放在前面，優先採用。預設只有 lodash 4.17.11。 */
+export const registry = (...overrides) => [...overrides, packument('lodash', { '4.17.11': lodashDist })];
+
 export const auditReport = (vulnerabilities = {}) => JSON.stringify({ auditReportVersion: 2, vulnerabilities, metadata: {} });
 
 /** overrides 放在前面，優先採用。 */

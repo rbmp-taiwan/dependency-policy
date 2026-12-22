@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createProject, runGate } from './helpers/gate.mjs';
-import { auditCi, lockedLodash, lodash, npm, npmProject } from './helpers/npm-tools.mjs';
+import { auditCi, lockedLodash, lodash, lodashDist, npm, npmProject, packument, registry } from './helpers/npm-tools.mjs';
 import { bypassRecord, yamlRecords } from './helpers/records.mjs';
 
 // 真實的 ansi-regex，用來假造 lodash 的內容
@@ -11,8 +11,11 @@ const otherIntegrity = 'sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O
 const otherSha1 = 'sha1-CCyyyJyf6GWaMRpTvWpNxTAdswQ=';
 const bypassed = yamlRecords(bypassRecord('npm-signatures'));
 
-/** packages 是 lockfile 的內容，專案自己的那一筆取自 manifest；files 是其他檔案，例如安裝好的 package.json。 */
-function run(t, packages, { responses = [], manifest = {}, files = {}, bypass = bypassed, lockfile = {} } = {}) {
+/**
+ * packages 是 lockfile 的內容，專案自己的那一筆取自 manifest；files 是其他檔案，例如安裝好的 package.json。
+ * published 是 registry 替身上 lodash 以外的套件。
+ */
+function run(t, packages, { responses = [], published = [], manifest = {}, files = {}, bypass = bypassed, lockfile = {} } = {}) {
   const root = { ...npmProject['package.json'], ...manifest };
   const result = runGate(t, {
     args: ['npm'],
@@ -23,8 +26,14 @@ function run(t, packages, { responses = [], manifest = {}, files = {}, bypass = 
       ...files,
     }),
     tools: { npm: npm(...responses), 'audit-ci': auditCi() },
+    registry: registry(...published),
   });
-  return { ...result, installed: result.calls.some(({ args }) => args[0] === 'ci'), packs: result.calls.filter(({ args }) => args[0] === 'pack') };
+  return {
+    ...result,
+    installed: result.calls.some(({ args }) => args[0] === 'ci'),
+    packs: result.calls.filter(({ args }) => args[0] === 'pack'),
+    queried: result.registryRequests.map(({ path }) => decodeURIComponent(path)),
+  };
 }
 
 function assertPassed(result) {
@@ -133,46 +142,48 @@ for (const [name, resolved] of [
 }
 
 /** registry 上的其他套件，內容和 lodash 相同。 */
-const published = (...ids) => ({ args: ['pack'], stdout: JSON.stringify(ids.map((id) => ({ ...lodash, id, name: id.slice(0, id.lastIndexOf('@')) }))) });
+function published(...ids) {
+  const versions = Map.groupBy(ids, (id) => id.slice(0, id.lastIndexOf('@')));
+  return [...versions].map(([name, list]) => packument(name, Object.fromEntries(list.map((id) => [id.slice(name.length + 1), lodashDist]))));
+}
 const locked = (overrides) => ({ integrity: lodash.integrity, ...overrides });
 
 test('有 scope 的套件，網址的寫法不影響結果', (t) => {
   for (const path of ['@babel/core/-/core-7.0.0.tgz', '@babel%2fcore/-/core-7.0.0.tgz', '@babel/core/-/@babel/core-7.0.0.tgz']) {
     assertPassed(run(t, { 'node_modules/@babel/core': locked({ version: '7.0.0', resolved: `${npmjs}/${path}` }) }, {
-      responses: [published('@babel/core@7.0.0')], manifest: { dependencies: { '@babel/core': '^7.0.0' } },
+      published: published('@babel/core@7.0.0'), manifest: { dependencies: { '@babel/core': '^7.0.0' } },
     }));
   }
 });
 
-test('同一個套件只查一次；同名的不同版本分開查，npm 12 的輸出才不會互相覆蓋', (t) => {
-  const result = run(t, {
+test('同一個「名稱@版本」只查一次，同名的不同版本各自比對', (t) => {
+  const packages = (integrity) => ({
     'node_modules/a': locked({ version: '1.0.0' }),
     'node_modules/b': locked({ version: '1.0.0' }),
-    'node_modules/b/node_modules/a': locked({ version: '2.0.0' }),
-    'node_modules/c/node_modules/a': locked({ version: '2.0.0' }),
+    'node_modules/b/node_modules/a': locked({ version: '2.0.0', integrity }),
+    'node_modules/c/node_modules/a': locked({ version: '2.0.0', integrity }),
     'node_modules/c': locked({ version: '1.0.0' }),
-  }, {
-    manifest: { dependencies: { a: '1', b: '1', c: '1' } },
-    responses: [
-      // npm 12 的格式
-      { args: ['pack'], includes: ['a@1.0.0'], stdout: JSON.stringify(Object.fromEntries(['a', 'b', 'c'].map((name) => [name, { ...lodash, id: `${name}@1.0.0` }]))) },
-      published('a@2.0.0'),
-    ],
   });
+  const options = { manifest: { dependencies: { a: '1', b: '1', c: '1' } }, published: published('a@1.0.0', 'a@2.0.0', 'b@1.0.0', 'c@1.0.0') };
 
+  const result = run(t, packages(lodash.integrity), options);
   assertPassed(result);
-  assert.deepEqual(result.packs.map(({ args }) => args.slice(args.indexOf('--') + 1)).sort(), [['a@1.0.0', 'b@1.0.0', 'c@1.0.0'], ['a@2.0.0']]);
+  assert.deepEqual(result.queried.filter((name) => name !== 'a').sort(), ['b', 'c']);
+  assert.ok(result.queried.filter((name) => name === 'a').length <= 2, result.queried.join());
+  assert.deepEqual(result.packs, []);
+
+  assertBlocked(run(t, packages(otherIntegrity), options), /a@2\.0\.0（node_modules\/b\/node_modules\/a）/);
 });
 
-test('上千個套件分批查詢，每個都查到', (t) => {
+test('上千個套件同時查詢，每個都查到', (t) => {
   const ids = Array.from({ length: 60 }, (_, i) => `p${i}`);
   const result = run(t, Object.fromEntries(ids.map((name) => [`node_modules/${name}`, locked({ version: '1.0.0' })])), {
-    manifest: { dependencies: {} }, responses: [published(...ids.map((name) => `${name}@1.0.0`))],
+    manifest: { dependencies: {} }, published: published(...ids.map((name) => `${name}@1.0.0`)),
   });
 
   assertPassed(result);
-  assert.equal(result.packs.length, 3);
-  assert.equal(new Set(result.packs.flatMap(({ args }) => args.slice(args.indexOf('--') + 1))).size, 60);
+  assert.deepEqual(new Set(result.queried), new Set(ids));
+  assert.deepEqual(result.packs, []);
 });
 
 test('附帶在其他套件裡的內容不另外查詢；有 yarn.lock 時擋下，npm 會從那裡找來源', (t) => {
@@ -180,7 +191,7 @@ test('附帶在其他套件裡的內容不另外查詢；有 yarn.lock 時擋下
   const result = run(t, packages);
 
   assertPassed(result);
-  assert.ok(!result.packs.some(({ args }) => args.includes('inner@1.0.0')));
+  assert.deepEqual(result.queried, ['lodash']);
   assertRejected(run(t, packages, { files: { 'yarn.lock': '' } }), /inner@1\.0\.0.*yarn\.lock/);
 });
 
@@ -198,7 +209,7 @@ test('workspace 的 link 不比對，裡面的依賴照樣比對', (t) => {
 
 // 別名：安裝的是 name，程式用資料夾的名稱引用
 const fork = locked({ name: '@forks/lodash', version: '4.17.11' });
-const forkPublished = { responses: [published('@forks/lodash@4.17.11', 'a@1.0.0')] };
+const forkPublished = { published: published('@forks/lodash@4.17.11', 'a@1.0.0') };
 const a = locked({ version: '1.0.0', dependencies: { lodash: 'npm:@forks/lodash@^4' } });
 
 for (const [name, packages, options] of [
@@ -218,7 +229,7 @@ for (const [name, packages, options] of [
     const result = run(t, packages, { ...forkPublished, ...options });
 
     assertPassed(result);
-    assert.ok(result.packs[0].args.includes('@forks/lodash@4.17.11'));
+    assert.ok(result.queried.includes('@forks/lodash'), result.queried.join());
   });
 }
 
@@ -255,7 +266,7 @@ test('比對前列出套件數，以及其中幾個沒有安裝在這個平台',
   };
   const options = {
     manifest: { dependencies: { lodash: '4.17.11' }, optionalDependencies: { '@esbuild/win32-x64': '0.20.0' } },
-    responses: [published('lodash@4.17.11', '@esbuild/win32-x64@0.20.0')],
+    published: published('@esbuild/win32-x64@0.20.0'),
   };
   const installedFiles = (...folders) => Object.fromEntries(folders.map((folder) => [`node_modules/${folder}/package.json`, { name: folder, version: '1.0.0' }]));
 

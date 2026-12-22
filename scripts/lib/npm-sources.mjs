@@ -3,6 +3,7 @@
 import semver from 'semver';
 import { GateFailure } from './gate-failure.mjs';
 import { isObject } from './is-object.mjs';
+import { loadRegistry, registryTimeout } from './npm-registry.mjs';
 import { runTool } from './run-tool.mjs';
 
 // 重試由 gate 負責。npm 內建的重試不涵蓋 advisory API，其他請求則會等上好幾分鐘
@@ -135,7 +136,7 @@ export async function readSignatures(flags, { cwd }) {
   throw cannotBypass('簽章驗證無法完成（npm audit signatures）', description);
 }
 
-// 一次查詢 25 個、同時 8 個行程：約 1,500 個套件在 4 核心上 30 秒
+// 只用在 registry 的 metadata 沒有 dist.integrity 的套件。一次查詢 25 個、同時 8 個行程：約 1,500 個套件在 4 核心上 30 秒
 const packBatchSize = 25;
 const packConcurrency = 8;
 
@@ -161,45 +162,108 @@ function toBatches(packages) {
 }
 
 /**
+ * 以 concurrency 個工作同時對 items 執行 read。read 回傳讀不到的結果（{ unavailable }）時不再開始新的，
+ * 等進行中的結束後回傳它；read 丟出錯誤時也不再開始新的，並丟出那個錯誤。都讀到時回傳 undefined。
+ */
+async function readAll(items, concurrency, read) {
+  const queue = [...items];
+  let unavailable;
+  let stopped = false;
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+    while (queue.length > 0 && !stopped) {
+      try {
+        unavailable = await read(queue.shift()) ?? unavailable;
+        stopped ||= unavailable !== undefined;
+      } catch (failure) {
+        stopped = true;
+        throw failure;
+      }
+    }
+  }));
+  return unavailable;
+}
+
+// 不用 outageCode：pacote 的 FETCH_ERROR 也包含其他錯誤，例如回應太大
+const unreachableCode = /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)$/;
+
+/**
+ * pacote 讀 registry 的錯誤：HTTP 錯誤有 statusCode；逾時與回應不是 JSON 的 type 是 request-timeout、invalid-json；
+ * 連不上的看 code。判斷依據是 pacote 21 的實際錯誤，升級 npm 時要重新確認。
+ */
+function isRegistryOutage({ statusCode, type, code }) {
+  if (statusCode !== undefined) return statusCode >= 500 || statusCode === 429;
+  return type === 'request-timeout' || type === 'invalid-json' || unreachableCode.test(code);
+}
+
+/**
+ * registry 上的 integrity 與 shasum 換成 published 的一筆 { sha1, sha512 }，base64；缺少任何一個時回傳 undefined。
+ * integrity 可以有好幾個雜湊，以空白分隔。
+ */
+function toPublished(integrity, shasum) {
+  const sha512 = /(?:^|\s)sha512-([A-Za-z0-9+/]+=*)(?:\s|$)/.exec(integrity ?? '')?.[1];
+  if (!sha512 || !/^[0-9a-f]{40}$/.test(shasum)) return undefined;
+  return { sha1: Buffer.from(shasum, 'hex').toString('base64'), sha512 };
+}
+
+/**
  * 回傳給 readSource 使用的 read（資料源 npm-signatures）：registry 上每個「名稱@版本」的內容。
  * packages 是 { name, version }，可以重複。讀到時回傳 { published }，是「名稱@版本」→ { sha1, sha512 }，base64。
- * 用 npm pack 查，registry 的位址、scope 與認證就和安裝時相同；npm 會確認下載的內容符合 registry 的 metadata，多數已經在快取裡。
+ * 讀 registry 上該版本的 metadata，不下載 tarball：安裝時 npm 會依 lockfile 的 integrity 驗證下載的內容。
+ * metadata 沒有 dist.integrity 的套件（某些私有 registry）改用 npm pack 下載後自己算。
  */
 export function publishedReader(packages, flags, { cwd }) {
   const published = new Map();
-  const unique = [...new Map(packages.map((item) => [`${item.name}@${item.version}`, item])).values()];
-  let pending = toBatches(unique);
+  const unique = new Map(packages.map((item) => [`${item.name}@${item.version}`, item]));
+  // 沒有 dist.integrity，要用 npm pack 的「名稱@版本」
+  const withoutIntegrity = new Set();
+  let registry;
+
+  async function readManifest(id) {
+    let dist;
+    try {
+      dist = await registry.manifest(id);
+    } catch (error) {
+      if (!isRegistryOutage(error)) throw cannotBypass(`無法取得 ${id} 在 registry 上的 metadata`, error.message);
+      return error.type === 'request-timeout' ? registryTimeout.timedOut(error.message) : { unavailable: error.message };
+    }
+    if (!isObject(dist) || dist.integrity === undefined) {
+      withoutIntegrity.add(id);
+      return undefined;
+    }
+    const content = toPublished(dist.integrity, dist.shasum);
+    if (!content) throw cannotBypass(`${id} 在 registry 上的 metadata 缺少可用的雜湊`, `integrity=${dist.integrity}；shasum=${dist.shasum}`);
+    published.set(id, content);
+    return undefined;
+  }
 
   async function readBatch(ids) {
     const { code, report, error, description } = await runNpmJson(['pack', '--json', ...packFlags, ...flags, '--', ...ids], { cwd });
-    if (outageCode.test(error.code)) return description;
+    if (outageCode.test(error.code)) return { unavailable: description };
     const found = new Map(code === 0 ? Object.values(report ?? {}).map((item) => [item?.id, item]) : []);
     for (const id of ids) {
       const { shasum, integrity } = found.get(id) ?? {};
-      const sha512 = /^sha512-(\S+)$/.exec(integrity)?.[1];
-      if (!sha512 || !/^[0-9a-f]{40}$/.test(shasum)) throw cannotBypass(`無法取得 ${id} 在 registry 上的內容（npm pack）`, description);
-      published.set(id, { sha1: Buffer.from(shasum, 'hex').toString('base64'), sha512 });
+      const content = toPublished(integrity, shasum);
+      if (!content) throw cannotBypass(`無法取得 ${id} 在 registry 上的內容（npm pack）`, description);
+      published.set(id, content);
     }
     return undefined;
   }
 
   return async () => {
-    const queue = [...pending];
-    let unavailable;
-    let stopped = false;
-    await Promise.all(Array.from({ length: packConcurrency }, async () => {
-      while (queue.length > 0 && !stopped) {
-        try {
-          unavailable = await readBatch(queue.shift()) ?? unavailable;
-          stopped ||= unavailable !== undefined;
-        } catch (failure) {
-          stopped = true;
-          throw failure;
-        }
-      }
-    }));
+    registry ??= await loadRegistry(flags, { cwd });
     // 重試時只查還沒讀到的
-    pending = pending.filter((ids) => !ids.every((id) => published.has(id)));
-    return unavailable === undefined ? { published } : { unavailable };
+    const unread = [...unique.keys()].filter((id) => !published.has(id) && !withoutIntegrity.has(id));
+    // 同時的請求數用 npm 的 maxsockets（預設 15）。979 個套件在 Docker --cpus=2、快取冷時：同時 4 個 11.9 秒、
+    // 8 個 8.1 秒、15 個 7.8 秒、32 個 7.2 秒、64 個 9.4 秒，快取熱時都約 3 秒。超過 15 個收益在誤差內，太多反而變慢
+    const unavailable = await readAll(unread, Math.max(1, registry.maxSockets), readManifest);
+    if (unavailable) return unavailable;
+
+    const packing = [...withoutIntegrity].filter((id) => !published.has(id)).map((id) => unique.get(id));
+    if (packing.length > 0) {
+      console.log(`[gate] ${packing.length} 個套件在 registry 上的 metadata 沒有 integrity，改用 npm pack 下載後計算`);
+      const packUnavailable = await readAll(toBatches(packing), packConcurrency, readBatch);
+      if (packUnavailable) return packUnavailable;
+    }
+    return { published };
   };
 }

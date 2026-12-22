@@ -6,6 +6,8 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { registry as defaultRegistry } from './npm-tools.mjs';
+import { serveRegistry } from './registry.mjs';
 import { readCalls } from './tool-calls.mjs';
 
 export { readCalls };
@@ -56,18 +58,27 @@ export function installStubs(t, tools) {
  * tools：「工具名 → 回應清單」。回應是 { args, includes, stdout, stderr, code, times }，
  * 採用第一個符合的：args 是實際參數的開頭，includes 是出現在任何位置的參數；
  * times 是最多使用幾次，用完就往下找，不填就不限；hang: true 表示一直不結束。沒有任何回應符合時，替身以 127 結束。
+ * registry：npm registry 替身的回應，格式見 serveRegistry，預設見 npm-tools 的 registry。gate 的 npm 設定指向它，
+ * 使用者層與全域的 .npmrc、快取都換成暫存目錄裡的。
  * env：額外的環境變數；值是 undefined 時移除該變數。重試的等待預設縮短，不讓測試變慢。
- * 回傳 { code, output, calls }；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, stdin, cwd, files, env }，
+ * 回傳 { code, output, calls, registryRequests }；registryRequests 是 registry 替身收到的請求，見 serveRegistry；output 是 stdout 加 stderr，calls 依序是每次工具呼叫的 { tool, args, stdin, cwd, files, env }，
  * stdin 是 gate 傳入的內容，files 是當時 cwd 裡的檔案，env 是工具收到的環境變數。
  */
-export function runGate(t, { args, cwd, tools = {}, env: extraEnv = {} }) {
+export function runGate(t, { args, cwd, tools = {}, registry = defaultRegistry(), env: extraEnv = {} }) {
   const stubDir = installStubs(t, tools);
+  const npmRegistry = serveRegistry(t, registry);
+  const npmConfig = {
+    npm_config_registry: npmRegistry.url,
+    npm_config_userconfig: join(stubDir, 'user-npmrc'),
+    npm_config_globalconfig: join(stubDir, 'global-npmrc'),
+    npm_config_cache: join(stubDir, 'npm-cache'),
+  };
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(path$|npm_|node_test)/i.test(name)));
   const result = spawnSync(process.execPath, [gatePath, ...args], {
     cwd,
-    env: { ...env, GATE_TEST_RETRY_DELAY_MS: '1', ...extraEnv, PATH: stubDir },
+    env: { ...env, ...npmConfig, GATE_TEST_RETRY_DELAY_MS: '1', ...extraEnv, PATH: stubDir },
     encoding: 'utf8',
   });
   if (result.error) throw result.error;
-  return { code: result.status, output: result.stdout + result.stderr, calls: readCalls(stubDir) };
+  return { code: result.status, output: result.stdout + result.stderr, calls: readCalls(stubDir), registryRequests: npmRegistry.requests() };
 }
