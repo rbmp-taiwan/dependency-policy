@@ -1,6 +1,6 @@
 # 依賴政策
 
-**Status**: proposed
+**Status**: accepted
 
 **適用對象**：用導入 skill `dependency-policy` 導入的專案，由各專案維護者自行導入。
 
@@ -189,7 +189,7 @@
   - 中央元件的三處引用也不設冷卻期，原因見第 11 節。
   - patch、minor、digest（含 `pinDigest`）在冷卻期過後、PR workflow 綠燈時自動合併（自動合併的條件見下文）。`pin` 也會自動合併，但不經過冷卻期。
   - 非 major 的升級每個 repo **每週合成一個 PR**（`groupName` 加 `schedule`，例如每週一早上）。安全修補照 Renovate 預設，不受 schedule 限制。
-  - Docker digest 更新不會標成安全更新，所以也照每週的 schedule，最長約等 7 天。部署 gate 因為 OS 套件或 runtime 擋下、等不到下週時，維護者從 Renovate 的 Dependency Dashboard 勾選「Awaiting Schedule」裡的那一項，立即開出 PR；或照第 3 節加例外。
+  - Docker digest 更新不會標成安全更新，所以也照每週的 schedule，最長約等 7 天。部署 gate 因為 OS 套件或 runtime 擋下、等不到下週時，維護者從 Renovate 的 Dependency Dashboard 勾選「Awaiting Schedule」裡的那一項，立即開出 PR（實測約 1–2 分鐘）；或照第 3 節加例外。
   - major 各自開 PR，由人工合併。
   - 關閉 `config:best-practices` 預設啟用的 lock file maintenance。Renovate 不能把它和其他升級合成同一個 PR，每個 repo 每週會多一個 PR。代價是間接依賴的一般更新較慢；high 以上的漏洞仍由 gate 擋下。
   - `automergeType: "pr"`、`platformAutomerge: false`：由 Renovate 確認所有 check 都成功後才合併，不依賴 GitHub 的 branch protection。管理者仍然可以手動合併紅燈的 PR，這個漏洞由部署 gate 補上。
@@ -331,7 +331,7 @@
   - preset：`#vX.Y.Z`
   - gate 映像：`:vX.Y.Z@sha256:…`
 - 整套規則（所有生態系）共用一組 tag。
-- Renovate 把三處的升級合成一個 PR。導入 ADR 記錄導入時的版本，重跑 skill 時在同一行加上或更新最近一次重跑的版本；不另外放版本標記檔。
+- Renovate 把三處的升級合成一個 PR（只有離線 dry-run 的結果，見「實作的驗收項目」第 2 項）。從 pre-release 版本升級時不會：Renovate 只完整升級 action，preset 與 gate 映像可能停在舊版。所以從 pre-release 換版本時，要用新的 tag 重新安裝 skill 並重跑，把三處對齊。導入 ADR 記錄導入時的版本，重跑 skill 時在同一行加上或更新最近一次重跑的版本；不另外放版本標記檔。
 - **semver 的意義**：
   - **major**：
     - 判斷：已導入的專案需要更改複製進來的檔案，或者現有專案的 gate 可能開始失敗（新的檢查、更嚴的門檻）。中央 repo 搬家也算。
@@ -394,12 +394,19 @@
 
 ## 實作的驗收項目
 
-這些是實作時要實測的事實，不是待決事項。實測結果不符時，回到這份 ADR 修訂。
+這些是實作時要實測的事實，不是待決事項。實測結果不符時，回到這份 ADR 修訂。除了第 2 項還要等 `v1.0.1` 發布，其他都已實測（2026-12）。
 
 1. Cloud Build 能否匿名拉取 GHCR 的公開映像；不能的話，改用 AR remote repository。
+   - **結果**：可以，預設 pool 與 private pool（對外連線為 `PUBLIC_EGRESS`）都拉得到，不需要 AR remote repository。
 2. Renovate 能否把 `github-actions`、`cloudbuild`、`renovate-config` 三個 manager 的升級用 `groupName` 合成一個 PR。
+   - **結果**：**還沒有在 Mend Community Cloud 上實測**。離線 dry-run（Renovate 45）從 `v1.0.0` 升到 `v1.0.1` 時，三處合成一個 PR。實際的升級要等 `v1.0.1` 發布時確認，不符時修訂第 11 節。
 3. GHCR 套件第一次發布後，手動改成公開。
+   - **結果**：已公開，可以匿名拉取。
 4. Mend Renovate app 要裝到 `rbmp-taiwan`，以及各個人帳號下要導入的 repo。
+   - **結果**：組織與個人帳號都能安裝。mode 要選「Scan and Alert」：預設的「Scan Only」不開 PR，也不建 Dependency Dashboard。
 5. org admin 確認 `rbmp-taiwan` 允許建立公開 repo 和公開套件。
+   - **結果**：允許，兩者都已建立。
 6. PR workflow 的 Actions 分鐘數實際用量，和導入時的估算比對。
+   - **結果**：以一個約 980 個套件的私人專案實測，PR workflow 每次計費 4 分鐘，其中 gate 約 1 分鐘，其餘是安裝依賴、型別檢查與測試；映像重掃每個服務 1–2 分鐘。只算 gate 會低估好幾倍，所以估算要包含安裝與驗證指令。
 7. 在 Renovate 的 Dependency Dashboard 勾選「Awaiting Schedule」的項目後，會立即開出 PR，不必等 schedule（第 6 節）。
+   - **結果**：會。單一的 major 項目與非 major 的合併 PR 都在勾選後約 1–2 分鐘內開出。

@@ -1,6 +1,6 @@
 # 依賴政策：npm
 
-**Status**: proposed
+**Status**: accepted
 
 這是 [0001 依賴政策](0001-dependency-policy.md)的第一份生態系 ADR，逐項回答 0001 第 12 節列出的項目。下文的「0001 §n」都指那份 ADR 的第 n 節。
 
@@ -34,7 +34,7 @@
   - 不下載 tarball。gate 確保 lockfile 的 `integrity` 等於 registry 上該版本的值，`npm audit signatures` 確認這個值有 registry 的簽章；任何平台執行 `npm ci`（包括 Dockerfile 在部署平台上安裝）都會依 lockfile 的這個值驗證下載的 tarball。所以 registry 送出的 tarball 和 metadata 不一致時，安裝會以 `EINTEGRITY` 失敗，不會裝進去；差別只在由安裝那一步擋下，而不是 gate。
   - metadata 沒有 `dist.integrity` 的套件（某些私有 registry）改用 `npm pack --dry-run --json` 下載 tarball，由 npm 計算。
   - 這個平台沒有安裝的選用套件也會比對，部署的平台可能不同。`npm audit signatures` 不檢查它們，所以只確認和 registry 相同，沒有驗證簽章；沒有提供簽章公鑰的 registry 也一樣。
-  - 979 個套件在 2 核心上約 8 秒（npm 快取是空的）、約 3 秒（快取熱），本機 Docker `--cpus=2` 實測。
+  - 979 個套件在 2 核心上約 8 秒（npm 快取是空的）、約 3 秒（快取熱），本機 Docker `--cpus=2` 實測；Cloud Build 預設機器（2 vCPU，快取是空的）約 12–17 秒。
 - **別名（`npm:`）與 repo 裡的檔案（`file:` 的 tarball）**：安裝後，至少要有一個用到它的 `package.json` 或 `overrides` 這樣指定。以安裝好的 `package.json` 為準，lockfile 裡記載的依賴關係也可能是假的。
 - **不比對的內容**：
   - repo 裡的 `file:` tarball，會在 log 列出；workspace 與 link 的目錄。它們是 repo 的內容，不是 registry 的套件，要由 code review 把關。
