@@ -73,9 +73,12 @@ gate 讓每次 PR workflow 與部署變長，時間主要看 lockfile 的套件�
 - **`container` 入口**：Trivy 檢查映像。
 - **以映像執行 gate 的管道**（例如 Cloud Build）：每次 build 第一次用到 gate 映像時要拉取，後面的步驟沿用。
 
-參考點（2026-12-17 實測，Cloud Build）：lockfile 有 979 個套件的 Next.js 專案，`npm ci` 只安裝其中 823 個。`npm` 入口 169 秒：拉取映像約 20 秒、`npm ci` 約 35 秒、簽章與比對約 110 秒（兩者沒有分開計時）、漏洞檢查約 3 秒。`container` 入口 22 秒。兩個 gate 合計約 3 分鐘。Actions 上的 PR workflow 有一筆 gate 約 1 分鐘的紀錄，沒有對應的套件數。
+參考點（Cloud Build 預設機器，2 vCPU）：lockfile 有 979 個套件的 Next.js 專案，`npm ci` 只安裝其中 823 個。
 
-參考點量測時，比對還會下載每個套件，之後改為只讀 metadata。
+- **`npm` 入口**（2026-12-24 實測 4 次，比對只讀 metadata）：約 90–135 秒，多數約 100 秒。拉取映像約 15 秒、`npm ci` 31–41 秒、簽章驗證 27–52 秒（多數約 28 秒）、和 registry 比對 12–17 秒。漏洞檢查約 3 秒（2026-12-17）。
+- **`container` 入口**（2026-12-17）：22 秒。
+
+兩個 gate 合計約 2–2.5 分鐘。Actions 上的 PR workflow 有一筆 gate 約 1 分鐘的紀錄，沒有對應的套件數。
 
 估算時，數出 lockfile 的套件數，和參考點比較，寫成「約 N 分鐘」並標為假設。
 
